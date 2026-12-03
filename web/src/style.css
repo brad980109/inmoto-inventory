@@ -221,28 +221,59 @@ a:hover { color: var(--brand); text-decoration: underline; }
 .el-switch.is-checked .el-switch__core { background: var(--ink-2); border-color: var(--ink-2); }
 
 /* =========================================================
-   列印：「列印此頁」只印內容區（不含側欄、頂端、按鈕、分頁）
-   單據另有 A4 格式頁面（/print/...）
+   列印：「列印此頁」先進入預覽（body.print-mode），只印內容區（不含側欄、頂端、按鈕、分頁）
+   直接按 Ctrl+P 也會自動套用同樣的樣式。單據另有 A4 格式頁面（/print/...）
    ========================================================= */
 .print-only { display: none; }
+.print-toolbar { display: none; }
+body.print-mode { height: auto !important; }
+body.print-mode #app { height: auto !important; }
+body.print-mode * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body.print-mode .shell, body.print-mode .body { display: block !important; height: auto !important; background: transparent !important; }
+body.print-mode .side, body.print-mode .top, body.print-mode .ai-win, body.print-mode .no-print, body.print-mode .pager,
+body.print-mode .el-pagination, body.print-mode .batch-bar, body.print-mode .main .el-button, body.print-mode .main .el-checkbox,
+body.print-mode .result-bar, body.print-mode .toolbar .el-input, body.print-mode .toolbar .el-select, body.print-mode .toolbar .el-date-editor,
+body.print-mode .toolbar .el-radio-group, body.print-mode .el-tabs__header .el-tabs__nav-prev, body.print-mode .el-tabs__header .el-tabs__nav-next,
+body.print-mode .el-popper, body.print-mode .el-table-column--selection { display: none !important; }
+body.print-mode .print-only { display: flex !important; }
+body.print-mode .main { overflow: visible !important; height: auto !important; }
+body.print-mode .page { padding: 0 !important; max-width: none !important; }
+body.print-mode .card { box-shadow: none !important; padding: 0 !important; margin-top: 8px !important; border-radius: 0 !important; }
+body.print-mode .el-table { border-color: #999 !important; border-radius: 0 !important; font-size: 11.5px; }
+body.print-mode .el-table .el-scrollbar__wrap, body.print-mode .el-table__body-wrapper, body.print-mode .el-table__inner-wrapper { overflow: visible !important; max-height: none !important; height: auto !important; }
+body.print-mode .el-table th.el-table__cell { background: #EEE !important; }
+body.print-mode .el-table .el-table__cell { padding: 4px 0 !important; }
+body.print-mode .el-table tr { page-break-inside: avoid; }
+body.print-mode .el-table-fixed-column--right, body.print-mode .el-table-fixed-column--left { position: static !important; box-shadow: none !important; }
+body.print-mode .main a { color: inherit !important; text-decoration: none !important; }
+
+/* 螢幕上的預覽：灰底中間一張 A4 寬的白紙 */
+@media screen {
+  body.print-mode { background: #6B6B6B !important; }
+  body.print-mode .main {
+    width: 210mm; min-height: 297mm; box-sizing: border-box; padding: 10mm; margin: 72px auto 40px;
+    background: #fff; box-shadow: 0 6px 30px rgba(0, 0, 0, .35);
+  }
+  body.print-mode .print-toolbar {
+    display: flex; align-items: center; gap: 12px; position: fixed; top: 0; left: 0; right: 0; z-index: 3000;
+    height: 56px; padding: 0 20px; background: #2B2B2B; color: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+  }
+  body.print-mode.print-landscape .main { width: 297mm; min-height: 210mm; }
+  .print-toolbar .pt-seg { display: inline-flex; background: #3A3A3A; border: 1px solid #555; border-radius: 8px; padding: 2px; margin-left: 8px; }
+  .print-toolbar .pt-seg button { border: 0; background: none; color: #CCC; font: inherit; font-size: 13px; padding: 5px 14px; border-radius: 6px; cursor: pointer; }
+  .print-toolbar .pt-seg button.on { background: #fff; color: #222; font-weight: 600; }
+  .print-toolbar .pt-title { font-weight: 600; font-size: 15px; }
+  .print-toolbar .pt-hint { color: #BBB; font-size: 12.5px; }
+  .print-toolbar .pt-btn {
+    height: 36px; padding: 0 18px; border-radius: 8px; border: 1px solid #555; background: #3A3A3A; color: #fff;
+    font: inherit; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .print-toolbar .pt-btn:hover { background: #474747; }
+  .print-toolbar .pt-btn.primary { background: #D7261E; border-color: #D7261E; }
+  .print-toolbar .pt-btn.primary:hover { background: #E8372F; }
+}
 @media print {
-  @page { margin: 10mm; }
-  html, body, #app { height: auto !important; background: #fff !important; }
-  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .shell, .body { display: block !important; height: auto !important; background: #fff !important; }
-  .side, .top, .ai-win, .no-print, .pager, .el-pagination, .batch-bar, .el-button, .el-checkbox,
-  .result-bar, .toolbar .el-input, .toolbar .el-select, .toolbar .el-date-editor, .toolbar .el-radio-group,
-  .el-tabs__header .el-tabs__nav-prev, .el-tabs__header .el-tabs__nav-next, .el-message, .el-popper { display: none !important; }
-  .print-only { display: flex !important; }
-  .main { overflow: visible !important; height: auto !important; }
-  .page { padding: 0 !important; max-width: none !important; }
-  .card { box-shadow: none !important; padding: 0 !important; margin-top: 8px !important; border-radius: 0 !important; }
-  .el-table { border-color: #999 !important; border-radius: 0 !important; font-size: 11.5px; }
-  .el-table .el-scrollbar__wrap, .el-table__body-wrapper, .el-table__inner-wrapper { overflow: visible !important; max-height: none !important; height: auto !important; }
-  .el-table th.el-table__cell { background: #EEE !important; }
-  .el-table .el-table__cell { padding: 4px 0 !important; }
-  .el-table tr { page-break-inside: avoid; }
-  .el-table-fixed-column--right, .el-table-fixed-column--left { position: static !important; box-shadow: none !important; }
-  .el-table-column--selection { display: none !important; }
-  a { color: inherit !important; text-decoration: none !important; }
+  html, body { background: #fff !important; }
+  body.print-mode .main { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+  .print-toolbar { display: none !important; }
 }

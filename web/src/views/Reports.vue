@@ -59,6 +59,7 @@
 </template>
 
 <script setup>
+import { printView } from '../utils/printMode';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { onReturn } from '../utils/keepAlive';
 import api, { download } from '../api';
@@ -83,12 +84,8 @@ const loading = ref(false);
 const page = ref(1);
 const pageSize = ref(50);
 // 列印時印出全部列（不只目前這一頁）
-const printing = ref(false);
-const onBefore = () => { printing.value = true; };
-const onAfter = () => { printing.value = false; };
-onMounted(() => { window.addEventListener('beforeprint', onBefore); window.addEventListener('afterprint', onAfter); });
-onUnmounted(() => { window.removeEventListener('beforeprint', onBefore); window.removeEventListener('afterprint', onAfter); });
-const pagedRows = computed(() => (printing.value ? data.value.rows : data.value.rows.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)));
+// 預覽列印或列印時印出全部資料，不分頁
+const pagedRows = computed(() => (printView.value ? data.value.rows : data.value.rows.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)));
 
 const MONEY_KEYS = ['amount', 'avg_price', 'cost_price', 'stock_value'];
 const NUM_KEYS = ['qty', 'stock', 'order_count'];

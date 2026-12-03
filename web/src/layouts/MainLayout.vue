@@ -73,6 +73,19 @@
       </main>
     </div>
 
+    <!-- 預覽列印的上方工具列（只在預覽時出現，印出來不會有） -->
+    <div class="print-toolbar">
+      <span class="pt-title">預覽列印</span>
+      <span class="pt-hint">白色區域就是印出來的樣子（A4）</span>
+      <span class="pt-seg">
+        <button type="button" :class="{ on: orientation === 'portrait' }" @click="orientation = 'portrait'">直式</button>
+        <button type="button" :class="{ on: orientation === 'landscape' }" @click="orientation = 'landscape'">橫式</button>
+      </span>
+      <span style="flex: 1" />
+      <button type="button" class="pt-btn" @click="closePreview">關閉（Esc）</button>
+      <button type="button" class="pt-btn primary" @click="doPrint">列印</button>
+    </div>
+
     <AiAssistant ref="ai" :left="(collapsed ? 68 : 232) + 16" />
 
     <el-dialog v-model="pwd.show" title="修改密碼" width="420px">
@@ -90,6 +103,7 @@
 </template>
 
 <script setup>
+import { printPreview, orientation } from '../utils/printMode';
 import { computed, nextTick, onUnmounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
@@ -138,8 +152,22 @@ const ai = ref();
 const printedAt = ref('');
 function printPage() {
   printedAt.value = new Date().toLocaleString('zh-TW', { hour12: false });
+  printPreview.value = true;
+  window.scrollTo(0, 0);
+}
+function doPrint() {
+  printedAt.value = new Date().toLocaleString('zh-TW', { hour12: false });
   nextTick(() => window.print());
 }
+function closePreview() {
+  printPreview.value = false;
+  nextTick(() => window.dispatchEvent(new Event('resize'))); // 讓表格依原本寬度重新排版
+}
+const onKey = (e) => { if (e.key === 'Escape' && printPreview.value) closePreview(); };
+window.addEventListener('keydown', onKey);
+onUnmounted(() => { window.removeEventListener('keydown', onKey); printPreview.value = false; });
+// 換頁時自動關掉預覽
+router.afterEach(() => { if (printPreview.value) closePreview(); });
 function toggle() {
   collapsed.value = !collapsed.value;
   try { localStorage.setItem('nav_collapsed', collapsed.value ? '1' : '0'); } catch { /* ignore */ }
