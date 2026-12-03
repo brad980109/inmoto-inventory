@@ -220,6 +220,7 @@ addColumns('products', {
   last_out_date: 'TEXT',  // 最近出貨日 YYYY-MM-DD（銷貨出貨時自動更新）
 });
 addColumns('suppliers', { code: 'TEXT' });
+addColumns('users', { deleted_at: 'TEXT' }); // 刪除帳號＝標記刪除（保留單據、紀錄上的帳號名稱）
 addColumns('customers', { code: 'TEXT' });
 addColumns('warehouses', { alert: 'INTEGER NOT NULL DEFAULT 1' }); // 是否納入紅黃缺貨判斷
 db.exec(`

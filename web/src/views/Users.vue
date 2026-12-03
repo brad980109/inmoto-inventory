@@ -2,7 +2,7 @@
   <div class="page">
     <div class="card" style="max-width: 820px">
       <div class="toolbar">
-        <div class="muted">admin 可使用全部功能並管理帳號；user 可使用所有進銷存功能，但不能管理帳號與查看操作紀錄。</div>
+        <div class="muted">admin 可使用全部功能；user 可使用進銷存功能，但看不到成本、帳款、報表，也不能管理帳號。</div>
         <div style="flex: 1" />
         <el-button type="primary" icon="Plus" @click="openCreate">新增帳號</el-button>
       </div>
@@ -22,8 +22,11 @@
           <template #default="{ row }"><el-switch v-model="row.active" :active-value="1" :inactive-value="0" @change="update(row)" /></template>
         </el-table-column>
         <el-table-column prop="created_at" label="建立時間" width="170" />
-        <el-table-column label="操作" width="110">
-          <template #default="{ row }"><el-button link type="primary" @click="resetPassword(row)">重設密碼</el-button></template>
+        <el-table-column label="操作" width="150">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="resetPassword(row)">重設密碼</el-button>
+            <el-button v-if="row.id !== auth.user?.id" link type="danger" @click="removeUser(row)">刪除</el-button>
+          </template>
         </el-table-column>
       </el-table>
     </div>
@@ -84,6 +87,17 @@ async function resetPassword(row) {
   });
   await api.post(`/users/${row.id}/reset-password`, { password: value });
   ElMessage.success('密碼已重設');
+}
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function removeUser(row) {
+  await ElMessageBox.confirm(
+    `刪除後「${esc(row.username)}」就不能再登入，也會從帳號清單移除。<br>過去開的單據、操作紀錄、AI 對話紀錄都會保留。<br>這個帳號名稱之後可以再給新的人使用。<br><br>只是暫時不讓他用的話，把「啟用」關掉就好。`,
+    '刪除帳號', { type: 'warning', confirmButtonText: '刪除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger', dangerouslyUseHTMLString: true },
+  );
+  await api.delete(`/users/${row.id}`);
+  ElMessage.success('帳號已刪除');
+  load();
 }
 
 onMounted(load);
