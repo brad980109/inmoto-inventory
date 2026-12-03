@@ -17,6 +17,8 @@ const KEEP_BACKUPS = 10;
 const GIT_ENV = {
   ...process.env,
   GIT_TERMINAL_PROMPT: '0',
+  NO_COLOR: '1',
+  FORCE_COLOR: '0',
   GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new',
 };
 
@@ -26,7 +28,7 @@ function run(cmd, args, { log, timeout = 15 * 60 * 1000 } = {}) {
     const p = spawn(cmd, args, { cwd: ROOT, env: GIT_ENV, shell: process.platform === 'win32' && cmd === 'npm', windowsHide: true });
     let out = '';
     const onData = (d) => {
-      const s = d.toString();
+      const s = d.toString().replace(/\u001b\[[0-9;]*m/g, ''); // 去掉終端機顏色碼
       out += s;
       if (log) s.split(/\r?\n/).filter((l) => l.trim()).forEach((l) => log(l));
     };
@@ -82,7 +84,8 @@ system.get('/update', (_req, res) => res.json({ ...state, supervised: SUPERVISED
 
 function backupDb(log) {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
-  const ts = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  const ts = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   const file = path.join(BACKUP_DIR, `app-${ts}.db`);
   db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
   log(`資料庫已備份：data/backups/${path.basename(file)}`);
