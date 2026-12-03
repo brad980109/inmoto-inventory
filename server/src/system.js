@@ -20,9 +20,10 @@ const GIT_ENV = {
   GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new',
 };
 
+// npm 在 Windows 是 .cmd，要透過 shell；git 不經過 shell（避免 | 等符號被 cmd 吃掉）
 function run(cmd, args, { log, timeout = 15 * 60 * 1000 } = {}) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { cwd: ROOT, env: GIT_ENV, shell: process.platform === 'win32', windowsHide: true });
+    const p = spawn(cmd, args, { cwd: ROOT, env: GIT_ENV, shell: process.platform === 'win32' && cmd === 'npm', windowsHide: true });
     let out = '';
     const onData = (d) => {
       const s = d.toString();
