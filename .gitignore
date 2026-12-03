@@ -1,0 +1,9 @@
+node_modules/
+web/dist/
+data/
+uploads/
+logs/
+print-preview/
+.env
+.claude/settings.local.json
+*.log

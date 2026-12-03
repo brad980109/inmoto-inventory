@@ -1,0 +1,248 @@
+/* =========================================================
+   設計系統：卡片式（灰底白卡）
+   - 淺灰底、白色卡片、柔和圓角（8–12px）、極淡陰影
+   - 表頭淺灰；品牌紅只用在主要按鈕與目前位置
+   ========================================================= */
+:root {
+  /* 中性色 */
+  --bg: #F1F1F1;
+  --surface: #FFFFFF;
+  --surface-2: #F7F7F7;
+  --line: #E3E3E3;
+  --line-soft: #EEEEEE;
+  --ink: #1F1F1F;
+  --ink-2: #303030;
+  --ink-3: #616161;
+  --ink-4: #8A8A8A;
+  --black: #303030;
+  --black-2: #3A3A3A;
+  --brand: #D7261E;
+  --brand-dark: #B01E17;
+  --brand-soft: #FDECEA;
+
+  /* 語意色（缺貨標色） */
+  --red: #C42B1C;
+  --red-bg: #FEF1EF;
+  --amber: #8A5A00;
+  --amber-bg: #FFF5DE;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow-sm: 0 1px 0 rgba(0, 0, 0, .05), 0 0 0 1px rgba(0, 0, 0, .06);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, .10);
+
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+
+  /* Element Plus */
+  --el-font-family: var(--font);
+  --el-font-size-base: 14px;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-border-radius-round: 20px;
+  --el-border-color: #D4D4D4;
+  --el-border-color-light: #E3E3E3;
+  --el-border-color-lighter: #EBEBEB;
+  --el-border-color-extra-light: #F3F3F3;
+  --el-border-color-hover: #B5B5B5;
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: var(--ink-2);
+  --el-text-color-secondary: var(--ink-3);
+  --el-text-color-placeholder: var(--ink-4);
+  --el-fill-color: #EDEDED;
+  --el-fill-color-light: #F3F3F3;
+  --el-fill-color-lighter: #F7F7F7;
+  --el-fill-color-blank: #FFFFFF;
+  --el-bg-color-page: var(--bg);
+  --el-box-shadow-light: var(--shadow-md);
+  --el-box-shadow: 0 12px 32px rgba(0, 0, 0, .14);
+  --el-mask-color: rgba(0, 0, 0, .45);
+}
+
+html, body, #app { margin: 0; height: 100%; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1;
+}
+a { color: #1F5199; text-decoration: none; }
+a:hover { color: var(--brand); text-decoration: underline; }
+
+/* =========================================================
+   版面元件
+   ========================================================= */
+.page { padding: 20px 28px 40px; max-width: 1680px; }
+.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+.page-header h2 { margin: 0; font-size: 20px; font-weight: 650; }
+.page-header h3 { font-size: 15px; font-weight: 650; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 20px;
+}
+.card h3 { font-size: 15px; font-weight: 650; }
+.pager { display: flex; justify-content: flex-end; align-items: center; margin-top: 14px; gap: 12px; }
+.muted { color: var(--ink-3); font-size: 12.5px; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: .95em; letter-spacing: -.2px; }
+/* 區塊標題 */
+.section-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; color: var(--ink); }
+
+/* 缺貨標色 */
+.zero-stock { color: var(--red); font-weight: 650; }
+.partial-stock { color: var(--amber); font-weight: 650; }
+/* 缺貨列：淡底色＋左側色條 */
+.el-table .row-zero > td.el-table__cell { background: #FFF6F5 !important; }
+.el-table .row-partial > td.el-table__cell { background: #FFFBF0 !important; }
+.el-table .row-zero > td.el-table__cell:first-child { box-shadow: inset 3px 0 0 var(--red); }
+.el-table .row-partial > td.el-table__cell:first-child { box-shadow: inset 3px 0 0 #E0A33A; }
+/* 滑鼠移上去：缺貨列顏色加深（紅更紅、黃更黃） */
+.el-table .row-zero:hover > td.el-table__cell, .el-table .row-zero.hover-row > td.el-table__cell { background: #FBD9D5 !important; }
+.el-table .row-partial:hover > td.el-table__cell, .el-table .row-partial.hover-row > td.el-table__cell { background: #FCE9B8 !important; }
+.legend { display: inline-flex; gap: 14px; align-items: center; font-size: 12px; color: var(--ink-3); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+/* 商品縮圖 */
+.thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--surface-2); display: block; border: 1px solid var(--line-soft); }
+.thumb-empty { width: 44px; height: 44px; border-radius: 8px; background: var(--surface-2); border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; color: #BDBDBD; }
+
+/* =========================================================
+   Element Plus 細節調整
+   ========================================================= */
+/* 表格：淺灰表頭、只留橫線、外框圓角 */
+.el-table {
+  --el-table-border-color: var(--line-soft);
+  --el-table-header-bg-color: var(--surface-2);
+  --el-table-header-text-color: var(--ink-3);
+  --el-table-row-hover-bg-color: #F7F7F7;
+  --el-table-text-color: var(--ink-2);
+  font-size: 13.5px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.el-table th.el-table__cell { font-weight: 600; font-size: 12.5px; background: var(--surface-2) !important; border-bottom: 1px solid var(--line) !important; }
+.el-table th.el-table__cell .cell { color: var(--ink-3); }
+.el-table .el-table__cell { padding: 9px 0; }
+.el-table--border .el-table__cell { border-right: 0 !important; }
+.el-table--border .el-table__inner-wrapper::after,
+.el-table--border::after,
+.el-table--border::before,
+.el-table__border-left-patch,
+.el-table__inner-wrapper::before { display: none !important; }
+.el-table--border .el-table__inner-wrapper { border: 0; }
+.el-table tr:last-child > td.el-table__cell { border-bottom: 0; }
+.el-table__footer-wrapper td.el-table__cell { background: var(--surface-2); font-weight: 650; color: var(--ink); border-top: 1px solid var(--line); }
+.el-table .el-table-fixed-column--right { background: inherit; }
+.el-table__empty-text { color: var(--ink-4); }
+
+/* 按鈕：圓角、不加粗字距 */
+.el-button { font-weight: 600; border-radius: var(--radius-sm); }
+.el-button--primary { --el-button-hover-bg-color: var(--brand-dark); --el-button-hover-border-color: var(--brand-dark); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .18); }
+.el-button.is-link { font-weight: 600; }
+.el-button--default:not(.is-link):not(.is-text) { box-shadow: 0 1px 0 rgba(0, 0, 0, .05); }
+.el-button--default:not(.is-link):not(.is-text):hover { color: var(--ink); border-color: #B5B5B5; background: #FAFAFA; }
+.el-button.is-circle { border-radius: 50%; }
+
+/* 輸入框 */
+.el-input__wrapper, .el-select__wrapper, .el-textarea__inner, .el-date-editor.el-input__wrapper {
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  border-radius: var(--radius-sm);
+  transition: box-shadow .12s ease;
+}
+.el-input__wrapper.is-focus, .el-select__wrapper.is-focused, .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--ink-2) inset, 0 0 0 3px rgba(0, 0, 0, .06) !important;
+}
+
+/* 唯讀（已確認單據）欄位：保持清楚可讀 */
+.el-input.is-disabled .el-input__wrapper, .el-select__wrapper.is-disabled, .el-textarea.is-disabled .el-textarea__inner {
+  background: var(--surface-2); box-shadow: 0 0 0 1px var(--line-soft) inset;
+}
+.el-input.is-disabled .el-input__inner, .el-textarea.is-disabled .el-textarea__inner,
+.el-select__wrapper.is-disabled .el-select__selected-item, .el-select__wrapper.is-disabled .el-select__placeholder {
+  color: var(--ink) !important; -webkit-text-fill-color: var(--ink); cursor: default;
+}
+.el-input.is-disabled .el-input__prefix, .el-input.is-disabled .el-input__suffix, .el-select__wrapper.is-disabled .el-select__suffix { opacity: .4; }
+
+/* 單據表單：標籤在上方 */
+.doc-form .el-form-item { margin-bottom: 14px; }
+.doc-form .el-form-item__label { font-size: 12.5px; font-weight: 600; color: var(--ink-3); padding-bottom: 4px !important; line-height: 18px !important; }
+.el-table__footer-wrapper .cell { white-space: nowrap; }
+
+/* 標籤：膠囊狀 */
+.el-tag { font-weight: 600; border-radius: 20px; border: 0; padding: 0 10px; }
+.el-tag--danger.el-tag--light { background: var(--red-bg); color: var(--red); }
+.el-tag--warning.el-tag--light { background: var(--amber-bg); color: var(--amber); }
+.el-tag--success.el-tag--light { background: #E8F5EC; color: #1F6B3F; }
+.el-tag--info.el-tag--light { background: #EEEEEE; color: var(--ink-3); }
+.el-tag--primary.el-tag--light { background: var(--brand-soft); color: var(--brand-dark); }
+
+/* 對話框、抽屜 */
+.el-dialog { border-radius: 14px; padding: 20px 24px; }
+.el-dialog__title { font-weight: 650; font-size: 16px; }
+.el-drawer__header { margin-bottom: 8px; font-weight: 650; color: var(--ink); }
+.el-message-box { border-radius: 14px; padding: 18px 20px; }
+
+/* 分頁 */
+.el-pagination { --el-pagination-button-bg-color: transparent; }
+.el-pagination .el-pager li { border-radius: 8px; font-weight: 600; }
+.el-pagination .el-pager li.is-active { background: var(--ink-2); color: #fff; }
+
+/* 分頁籤 */
+.el-tabs__item { font-weight: 600; }
+.el-tabs__item.is-active, .el-tabs__item:hover { color: var(--ink); }
+.el-tabs__active-bar { background: var(--brand); height: 2px; border-radius: 2px; }
+.el-tabs__nav-wrap::after { height: 1px; background: var(--line); }
+
+/* 描述清單 */
+.el-descriptions__body .el-descriptions__table { border-radius: 10px; overflow: hidden; }
+.el-descriptions__label.el-descriptions__cell.is-bordered-label { background: var(--surface-2); color: var(--ink-3); font-weight: 600; width: 110px; }
+
+/* 下拉選單 */
+.el-dropdown-menu__item { padding: 8px 16px; }
+.el-select-dropdown__item.is-selected { font-weight: 650; color: var(--brand); }
+.el-popper.is-light { border-radius: 10px; }
+
+/* 提示框 */
+.el-alert { border-radius: 10px; }
+.el-alert--info.is-light { background: #F3F3F3; color: var(--ink-2); }
+
+/* radio 按鈕組、checkbox、開關 */
+.el-radio-button:first-child .el-radio-button__inner { border-radius: 8px 0 0 8px; }
+.el-radio-button:last-child .el-radio-button__inner { border-radius: 0 8px 8px 0; }
+.el-radio-button__original-radio:checked + .el-radio-button__inner { background: var(--ink-2); border-color: var(--ink-2); box-shadow: -1px 0 0 0 var(--ink-2); color: #fff; }
+.el-checkbox__input.is-checked .el-checkbox__inner, .el-checkbox__input.is-indeterminate .el-checkbox__inner { background: var(--ink-2); border-color: var(--ink-2); }
+.el-checkbox__inner { border-radius: 4px; }
+.el-checkbox__input.is-checked + .el-checkbox__label { color: var(--ink); }
+.el-switch.is-checked .el-switch__core { background: var(--ink-2); border-color: var(--ink-2); }
+
+/* =========================================================
+   列印：「列印此頁」只印內容區（不含側欄、頂端、按鈕、分頁）
+   單據另有 A4 格式頁面（/print/...）
+   ========================================================= */
+.print-only { display: none; }
+@media print {
+  @page { margin: 10mm; }
+  html, body, #app { height: auto !important; background: #fff !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .shell, .body { display: block !important; height: auto !important; background: #fff !important; }
+  .side, .top, .ai-win, .no-print, .pager, .el-pagination, .batch-bar, .el-button, .el-checkbox,
+  .result-bar, .toolbar .el-input, .toolbar .el-select, .toolbar .el-date-editor, .toolbar .el-radio-group,
+  .el-tabs__header .el-tabs__nav-prev, .el-tabs__header .el-tabs__nav-next, .el-message, .el-popper { display: none !important; }
+  .print-only { display: flex !important; }
+  .main { overflow: visible !important; height: auto !important; }
+  .page { padding: 0 !important; max-width: none !important; }
+  .card { box-shadow: none !important; padding: 0 !important; margin-top: 8px !important; border-radius: 0 !important; }
+  .el-table { border-color: #999 !important; border-radius: 0 !important; font-size: 11.5px; }
+  .el-table .el-scrollbar__wrap, .el-table__body-wrapper, .el-table__inner-wrapper { overflow: visible !important; max-height: none !important; height: auto !important; }
+  .el-table th.el-table__cell { background: #EEE !important; }
+  .el-table .el-table__cell { padding: 4px 0 !important; }
+  .el-table tr { page-break-inside: avoid; }
+  .el-table-fixed-column--right, .el-table-fixed-column--left { position: static !important; box-shadow: none !important; }
+  .el-table-column--selection { display: none !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+}
