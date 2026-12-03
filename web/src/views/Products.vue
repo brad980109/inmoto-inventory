@@ -23,25 +23,16 @@
           </button>
           <el-checkbox v-model="state.filter.in_stock" true-value="1" false-value="" @change="onHideChange">不顯示沒貨的商品</el-checkbox>
         </div>
-        <div v-show="showAdv" class="adv-body">
-          <label>分類
-            <el-select v-model="state.filter.category_id" placeholder="全部分類" clearable filterable>
-              <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
-            </el-select>
-          </label>
-          <label>品牌
-            <el-select v-model="state.filter.brand" placeholder="全部品牌" clearable filterable>
-              <el-option v-for="b in brands" :key="b.name" :label="`${b.name}（${b.c}）`" :value="b.name" />
-            </el-select>
-          </label>
-          <label>狀態
-            <el-select v-model="state.filter.active" placeholder="全部">
+        <div v-if="showAdv" class="adv-body">
+          <FacetFilter :filter="state.filter" @change="search" />
+          <div class="adv-foot">
+            <span class="muted">點分類或品牌就會直接列出商品</span>
+            <el-select v-model="state.filter.active" style="width: 110px">
               <el-option label="啟用中" value="1" />
               <el-option label="已停用" value="0" />
-              <el-option label="全部" value="" />
+              <el-option label="全部狀態" value="" />
             </el-select>
-          </label>
-          <el-button type="primary" plain @click="search">套用篩選</el-button>
+          </div>
         </div>
       </div>
 
@@ -58,12 +49,14 @@
           <el-icon class="search-mini-icon"><Search /></el-icon>
           <input v-model="state.filter.q" class="search-mini-input" placeholder="搜尋內部料號 / 廠商料號 / 品名 / 品牌" autocomplete="off" />
         </form>
-        <el-select v-model="state.filter.category_id" placeholder="分類" clearable filterable style="width: 130px" @change="load(1)">
-          <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
-        </el-select>
-        <el-select v-model="state.filter.brand" placeholder="品牌" clearable filterable style="width: 130px" @change="load(1)">
-          <el-option v-for="b in brands" :key="b.name" :label="`${b.name}（${b.c}）`" :value="b.name" />
-        </el-select>
+        <el-popover v-model:visible="facetOpen" placement="bottom-start" :width="760" trigger="click" popper-class="facet-pop">
+          <template #reference>
+            <el-button icon="Filter" :type="state.filter.category_id || state.filter.brand ? 'primary' : ''" plain>分類／品牌</el-button>
+          </template>
+          <FacetFilter v-if="facetOpen" :filter="state.filter" @change="load(1)" />
+        </el-popover>
+        <el-tag v-if="state.filter.category_id" closable size="large" @close="state.filter.category_id = null; load(1)">分類：{{ catName(state.filter.category_id) }}</el-tag>
+        <el-tag v-if="state.filter.brand" closable size="large" @close="state.filter.brand = ''; load(1)">品牌：{{ state.filter.brand }}</el-tag>
         <el-select v-model="state.filter.active" placeholder="全部" style="width: 100px" @change="load(1)">
           <el-option label="啟用中" value="1" />
           <el-option label="已停用" value="0" />
@@ -138,6 +131,7 @@ import { onReturn } from '../utils/keepAlive';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import api from '../api';
+import FacetFilter from '../components/FacetFilter.vue';
 import { money, num } from '../utils/format';
 import Thumb from '../components/Thumb.vue';
 import StockLegend from '../components/StockLegend.vue';
@@ -152,13 +146,14 @@ const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
 const categories = ref([]);
-const brands = ref([]);
 const editor = ref();
 const table = ref();
 const selected = ref([]);
 
 const bigInput = ref();
 const showAdv = ref(false);
+const facetOpen = ref(false);
+const catName = (id) => categories.value.find((c) => c.id === id)?.name || '';
 const activeCount = ref(0);
 const EMPTY = () => ({ q: '', brand: '', active: '1', category_id: null, supplier_id: null, zero: '' });
 
@@ -214,7 +209,7 @@ async function load(p) {
 }
 
 async function loadOptions() {
-  [categories.value, brands.value] = await Promise.all([api.get('/categories'), api.get('/products/brands')]);
+  categories.value = await api.get('/categories');
 }
 
 function openDetail(row, column) {
@@ -301,8 +296,9 @@ onReturn(() => { if (state.searched) load(); });
 .adv-toggle:hover { color: var(--ink); }
 .adv-caret { transition: transform .15s ease; }
 .adv-caret.open { transform: rotate(180deg); }
+.adv-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #F0F0F0; }
 .adv-body {
-  margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 14px 16px; align-items: end;
+  margin-top: 10px;
   background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 18px;
 }
 .adv-body label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); }

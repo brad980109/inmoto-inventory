@@ -163,25 +163,31 @@ const PRODUCT_SELECT = `
   LEFT JOIN categories c ON c.id = p.category_id
   LEFT JOIN suppliers s ON s.id = p.supplier_id`;
 
-products.get('/', (req, res) => {
+// 商品列表的篩選條件；skip 用來在算「分類 / 品牌各有幾項」時略過自己那一項
+function productWhere(query, skip = '') {
   const where = [];
   const params = [];
-  const q = str(req.query.q);
+  const q = str(query.q);
   // 用空白分開的多個關鍵字：每個字都要出現在料號、品名或品牌其中之一（例如「AGV K1」）
   for (const term of (q || '').split(/\s+/).filter(Boolean).slice(0, 6)) {
     where.push('(p.internal_sku LIKE ? OR p.supplier_sku LIKE ? OR p.name LIKE ? OR p.brand LIKE ?)');
     params.push(`%${term}%`, `%${term}%`, `%${term}%`, `%${term}%`);
   }
-  if (str(req.query.brand)) { where.push('UPPER(TRIM(p.brand)) = UPPER(?)'); params.push(str(req.query.brand)); } // 品牌不分大小寫（ACERBIS = Acerbis）
-  if (toInt(req.query.category_id)) { where.push('p.category_id = ?'); params.push(toInt(req.query.category_id)); }
-  if (toInt(req.query.supplier_id)) { where.push('p.supplier_id = ?'); params.push(toInt(req.query.supplier_id)); }
+  if (skip !== 'brand' && str(query.brand)) { where.push('UPPER(TRIM(p.brand)) = UPPER(?)'); params.push(str(query.brand)); } // 品牌不分大小寫（ACERBIS = Acerbis）
+  if (skip !== 'category' && toInt(query.category_id)) { where.push('p.category_id = ?'); params.push(toInt(query.category_id)); }
+  if (toInt(query.supplier_id)) { where.push('p.supplier_id = ?'); params.push(toInt(query.supplier_id)); }
   // zero: all = 全部倉庫都 0（紅）, partial = 部分倉庫 0（黃）, any = 紅或黃
-  if (req.query.zero === 'all') where.push(`${ZERO_COUNT_SQL} = ${WAREHOUSE_COUNT_SQL}`);
-  if (req.query.zero === 'partial') where.push(`${ZERO_COUNT_SQL} BETWEEN 1 AND ${WAREHOUSE_COUNT_SQL} - 1`);
-  if (req.query.zero === 'any') where.push(`${ZERO_COUNT_SQL} > 0`);
-  if (req.query.in_stock === '1') where.push('p.stock > 0'); // 勾選「不顯示沒貨的商品」：各倉合計 0 的不列出
-  if (req.query.active === '1') where.push('p.active = 1');
-  if (req.query.active === '0') where.push('p.active = 0');
+  if (query.zero === 'all') where.push(`${ZERO_COUNT_SQL} = ${WAREHOUSE_COUNT_SQL}`);
+  if (query.zero === 'partial') where.push(`${ZERO_COUNT_SQL} BETWEEN 1 AND ${WAREHOUSE_COUNT_SQL} - 1`);
+  if (query.zero === 'any') where.push(`${ZERO_COUNT_SQL} > 0`);
+  if (query.in_stock === '1') where.push('p.stock > 0'); // 勾選「不顯示沒貨的商品」：各倉合計 0 的不列出
+  if (query.active === '1') where.push('p.active = 1');
+  if (query.active === '0') where.push('p.active = 0');
+  return { where, params };
+}
+
+products.get('/', (req, res) => {
+  const { where, params } = productWhere(req.query);
   const result = pagedQuery({
     selectSql: PRODUCT_SELECT,
     countSql: 'SELECT COUNT(*) AS c FROM products p',
@@ -202,6 +208,25 @@ products.get('/brands', (_req, res) => {
     if (m) m.c += r.c; else merged.set(k, { name: r.name, c: r.c });
   }
   res.json([...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })));
+});
+
+// 篩選面板用：在目前條件（關鍵字、有貨、狀態、另一個篩選）下，每個分類 / 品牌各有幾項商品
+products.get('/facets', (req, res) => {
+  const sqlWhere = (w) => (w.length ? `WHERE ${w.join(' AND ')}` : '');
+  const c = productWhere(req.query, 'category');
+  const categories = db.prepare(`SELECT p.category_id AS id, c.name, COUNT(*) AS c FROM products p
+    JOIN categories c ON c.id = p.category_id ${sqlWhere(c.where)} GROUP BY p.category_id ORDER BY c DESC`).all(...c.params);
+  const b = productWhere(req.query, 'brand');
+  b.where.push("p.brand IS NOT NULL AND TRIM(p.brand) != ''");
+  const rows = db.prepare(`SELECT TRIM(p.brand) AS name, COUNT(*) AS c FROM products p
+    ${sqlWhere(b.where)} GROUP BY TRIM(p.brand) ORDER BY c DESC`).all(...b.params);
+  const merged = new Map(); // 大小寫不同的品牌合併，顯示最常用的寫法
+  for (const r of rows) {
+    const k = r.name.toUpperCase();
+    const m = merged.get(k);
+    if (m) m.c += r.c; else merged.set(k, { name: r.name, c: r.c });
+  }
+  res.json({ categories, brands: [...merged.values()].sort((x, y) => y.c - x.c) });
 });
 
 // 商品欄位的編輯紀錄（商品詳細頁滑鼠移到欄位上顯示）
