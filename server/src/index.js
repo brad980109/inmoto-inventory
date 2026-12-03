@@ -67,6 +67,12 @@ if (fs.existsSync(DIST)) {
   });
 }
 
+// 啟動器被關掉（例如工作排程器按「結束」）時，系統也跟著結束，避免殘留佔住連接埠
+if (process.env.INV_PARENT_PID) {
+  const parent = Number(process.env.INV_PARENT_PID);
+  setInterval(() => { try { process.kill(parent, 0); } catch { process.exit(0); } }, 3000).unref();
+}
+
 // 錯誤處理
 app.use((err, _req, res, _next) => {
   if (err instanceof multer.MulterError) {

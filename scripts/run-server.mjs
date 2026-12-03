@@ -21,7 +21,7 @@ function start() {
   write(`\n[${stamp()}] 啟動進銷存系統\n`);
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'src', 'index.js')], {
     cwd: ROOT,
-    env: { ...process.env, INV_SUPERVISED: '1' },
+    env: { ...process.env, INV_SUPERVISED: '1', INV_PARENT_PID: String(process.pid) },
     windowsHide: true,
   });
   child.stdout.on('data', (d) => write(d.toString()));
