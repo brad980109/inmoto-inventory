@@ -220,6 +220,10 @@ a:hover { color: var(--brand); text-decoration: underline; }
 .el-checkbox__input.is-checked + .el-checkbox__label { color: var(--ink); }
 .el-switch.is-checked .el-switch__core { background: var(--ink-2); border-color: var(--ink-2); }
 
+/* 掃條碼加入明細時，該列閃一下 */
+@keyframes scan-flash { from { background: #FFE58F; } to { background: transparent; } }
+.el-table .scan-flash > td.el-table__cell { animation: scan-flash 1.2s ease-out; }
+
 /* =========================================================
    列印：「列印此頁」先進入預覽（body.print-mode），只印內容區（不含側欄、頂端、按鈕、分頁）
    直接按 Ctrl+P 也會自動套用同樣的樣式。單據另有 A4 格式頁面（/print/...）

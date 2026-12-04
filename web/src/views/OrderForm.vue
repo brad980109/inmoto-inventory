@@ -78,7 +78,7 @@
     </div>
 
     <div class="card" style="margin-top: 16px">
-      <el-table :data="items" border show-summary :summary-method="summary">
+      <el-table :data="items" border show-summary :summary-method="summary" :row-class-name="scanRowClass">
         <el-table-column type="index" label="#" width="56" />
         <el-table-column label="圖片" width="64" align="center">
           <template #default="{ row }"><Thumb :src="row.product?.image_path" /></template>
@@ -153,6 +153,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { onReturn, dropCache } from '../utils/keepAlive';
 import api from '../api';
 import { printDoc, printLabels } from '../utils/print';
+import { useScan, addScannedItem, scanRowClass } from '../utils/scanner';
 import { money, num, STATUS, today, PAYMENT_METHODS, methodLabel } from '../utils/format';
 import Thumb from '../components/Thumb.vue';
 import ProductPicker from '../components/ProductPicker.vue';
@@ -204,6 +205,13 @@ function onPick(row, p) {
   row.product = p;
   if (p) row.price = p[props.kind === 'sale' ? priceKey.value : cfg.value.priceKey] || 0;
 }
+
+// 掃條碼：草稿狀態直接加入明細；已確認的單據改成跳到商品頁
+useScan((p) => {
+  if (!editable.value) return false;
+  addScannedItem(items, p, () => ({ product_id: null, product: null, qty: 1, price: 0 }), onPick);
+  return true;
+});
 
 const shortage = computed(() => {
   const need = new Map();

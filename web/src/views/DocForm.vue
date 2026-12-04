@@ -67,7 +67,7 @@
     </div>
 
     <div class="card" style="margin-top: 16px">
-      <el-table :data="items" border show-summary :summary-method="summary">
+      <el-table :data="items" border show-summary :summary-method="summary" :row-class-name="scanRowClass">
         <el-table-column type="index" label="#" width="56" />
         <el-table-column label="圖片" width="64" align="center"><template #default="{ row }"><Thumb :src="row.product?.image_path" /></template></el-table-column>
         <el-table-column label="商品" min-width="220">
@@ -148,6 +148,7 @@ import { money, num, today, STATUS, DOC_STATUS } from '../utils/format';
 import { DOC_KINDS } from '../utils/docs';
 import Thumb from '../components/Thumb.vue';
 import ProductPicker from '../components/ProductPicker.vue';
+import { useScan, addScannedItem, scanRowClass } from '../utils/scanner';
 import PartyPicker from '../components/PartyPicker.vue';
 import { useWarehouses } from '../stores/warehouses';
 import { useAuth } from '../stores/auth';
@@ -176,6 +177,12 @@ function onPick(row, p) {
   row.product = p;
   if (p) row.price = p[priceKey.value] || 0;
 }
+
+useScan((p) => {
+  if (!editable.value) return false;
+  addScannedItem(items, p, () => ({ product_id: null, product: null, qty: 1, price: 0, done_qty: 0 }), onPick);
+  return true;
+});
 
 function summary({ columns }) {
   return columns.map((c, i) => {

@@ -86,6 +86,17 @@
       <button type="button" class="pt-btn primary" @click="doPrint">列印</button>
     </div>
 
+    <!-- 掃到的條碼對到多項商品（廠商料號重複）時，選一項 -->
+    <el-dialog :model-value="scanChoice.show" :title="`條碼「${scanChoice.code}」對到 ${scanChoice.rows.length} 項商品，請選一項`" width="640px" @close="pickChoice(null)">
+      <div class="scan-list">
+        <button v-for="p in scanChoice.rows" :key="p.id" type="button" class="scan-item" @click="pickChoice(p)">
+          <Thumb :src="p.image_path" :size="44" />
+          <span class="scan-text"><b>{{ p.internal_sku }}</b><span>{{ p.name }}</span></span>
+          <span class="scan-stock" :class="{ 'zero-stock': !p.stock }">庫存 {{ p.stock }}</span>
+        </button>
+      </div>
+    </el-dialog>
+
     <AiAssistant ref="ai" :left="(collapsed ? 68 : 232) + 16" />
 
     <el-dialog v-model="pwd.show" title="修改密碼" width="420px">
@@ -104,6 +115,8 @@
 
 <script setup>
 import { printPreview, orientation } from '../utils/printMode';
+import { startScanner, scanChoice, pickChoice } from '../utils/scanner';
+import Thumb from '../components/Thumb.vue';
 import { computed, nextTick, onUnmounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
@@ -166,6 +179,9 @@ function closePreview() {
 const onKey = (e) => { if (e.key === 'Escape' && printPreview.value) closePreview(); };
 window.addEventListener('keydown', onKey);
 onUnmounted(() => { window.removeEventListener('keydown', onKey); printPreview.value = false; });
+// 條碼槍：在單據頁會加入明細（各頁自己處理），其他頁掃到就打開商品資料
+const stopScanner = startScanner((p) => { if (p) router.push(`/products/${p.id}`); });
+onUnmounted(stopScanner);
 // 換頁時自動關掉預覽
 router.afterEach(() => { if (printPreview.value) closePreview(); });
 function toggle() {
@@ -267,4 +283,10 @@ async function changePassword() {
 .print-head { font-size: 12px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #999; justify-content: space-between; }
 .print-head span { color: #666; }
 .main :deep(.page) { padding-top: 4px; }
+.scan-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.scan-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid #E4E4E7; border-radius: 10px; background: #fff; cursor: pointer; text-align: left; font: inherit; }
+.scan-item:hover { border-color: #D7261E; background: #FFF5F4; }
+.scan-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.scan-text span { color: #666; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-stock { font-size: 13px; color: #444; white-space: nowrap; }
 </style>

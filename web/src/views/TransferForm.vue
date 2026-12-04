@@ -52,7 +52,7 @@
     </div>
 
     <div class="card" style="margin-top: 16px">
-      <el-table :data="items" border>
+      <el-table :data="items" border :row-class-name="scanRowClass">
         <el-table-column type="index" label="#" width="56" />
         <el-table-column label="圖片" width="70" align="center">
           <template #default="{ row }"><Thumb :src="row.product?.image_path" /></template>
@@ -97,6 +97,7 @@ import { printDoc } from '../utils/print';
 import { num, STATUS, today } from '../utils/format';
 import Thumb from '../components/Thumb.vue';
 import ProductPicker from '../components/ProductPicker.vue';
+import { useScan, addScannedItem, scanRowClass } from '../utils/scanner';
 import { useWarehouses } from '../stores/warehouses';
 
 const props = defineProps({ id: { type: String, required: true } });
@@ -113,6 +114,11 @@ const nameOf = (id) => wh.list.find((w) => w.id === id)?.name || '';
 const fromName = computed(() => nameOf(form.from_warehouse_id));
 
 const addRow = () => items.value.push({ product_id: null, product: null, qty: 1 });
+useScan((p) => {
+  if (!editable.value) return false;
+  addScannedItem(items, p, () => ({ product_id: null, product: null, qty: 1 }), (row, prod) => { row.product = prod; });
+  return true;
+});
 
 function swap() {
   [form.from_warehouse_id, form.to_warehouse_id] = [form.to_warehouse_id, form.from_warehouse_id];

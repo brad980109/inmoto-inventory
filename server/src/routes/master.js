@@ -210,6 +210,16 @@ products.get('/brands', (_req, res) => {
   res.json([...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })));
 });
 
+// 掃條碼：條碼內容＝內部料號（我們印的標籤），找不到再比對廠商料號（原廠包裝上的條碼）；大小寫、前後空白不計
+products.get('/lookup', (req, res) => {
+  const code = str(req.query.code);
+  if (!code) return res.json([]);
+  let rows = db.prepare(`${PRODUCT_SELECT} WHERE UPPER(TRIM(p.internal_sku)) = UPPER(?) ORDER BY p.active DESC LIMIT 5`).all(code);
+  if (!rows.length) rows = db.prepare(`${PRODUCT_SELECT} WHERE UPPER(TRIM(p.supplier_sku)) = UPPER(?) ORDER BY p.active DESC, p.internal_sku LIMIT 20`).all(code);
+  attachStocks(rows);
+  res.json(rows);
+});
+
 // 篩選面板用：在目前條件（關鍵字、有貨、狀態、另一個篩選）下，每個分類 / 品牌各有幾項商品
 products.get('/facets', (req, res) => {
   const sqlWhere = (w) => (w.length ? `WHERE ${w.join(' AND ')}` : '');
