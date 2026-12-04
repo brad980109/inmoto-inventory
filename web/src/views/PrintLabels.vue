@@ -5,6 +5,12 @@
       <div class="bar-head">
         <h2>列印條碼標籤 <small>50 × 30 mm</small></h2>
         <div class="actions">
+          <span class="lbl">列印方向</span>
+          <el-radio-group v-model="rot" size="small">
+            <el-radio-button value="0">不轉</el-radio-button>
+            <el-radio-button value="90">轉 90°</el-radio-button>
+            <el-radio-button value="270">轉 270°</el-radio-button>
+          </el-radio-group>
           <span class="lbl">標籤日期</span>
           <el-date-picker v-model="date" value-format="YYYY-MM-DD" :clearable="false" style="width: 150px" />
           <el-button type="primary" icon="Printer" :disabled="!total" @click="doPrint">列印 {{ total }} 張</el-button>
@@ -42,8 +48,8 @@
     </div>
 
     <!-- 標籤（螢幕上放大預覽，列印時每張一頁） -->
-    <div class="sheet">
-      <div v-for="l in labels" :key="l.key" class="label">
+    <div class="sheet" :class="`rot-${rot}`">
+      <div v-for="l in labels" :key="l.key" class="label-page"><div class="label">
         <div class="l-top">
           <span class="brandmark"><img src="/brand/inmoto-mark.png" alt="" />INMOTO</span>
           <span class="l-date">{{ dateCode }}</span>
@@ -58,13 +64,13 @@
           <span class="l-price">{{ price(l.p) }}</span>
         </div>
         <div class="l-name">{{ l.p.name }}</div>
-      </div>
+      </div></div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import JsBarcode from 'jsbarcode';
 import api from '../api';
@@ -73,6 +79,18 @@ import { useWarehouses } from '../stores/warehouses';
 const route = useRoute();
 const wh = useWarehouses();
 const loading = ref(true);
+
+// 列印方向：標籤機的紙是直著進紙的話，印出來會是直的，要把內容轉 90° 才會橫著印在標籤上
+// 選擇會記在這台電腦，下次不用再選
+const rot = ref(localStorage.getItem('label_rot') || '90');
+const pageStyle = document.createElement('style');
+document.head.appendChild(pageStyle);
+watchEffect(() => {
+  localStorage.setItem('label_rot', rot.value);
+  const size = rot.value === '0' ? '50mm 30mm' : '30mm 50mm';
+  pageStyle.textContent = `@media print { @page { size: ${size}; margin: 0 !important; } }`;
+});
+onUnmounted(() => pageStyle.remove());
 const rows = ref([]); // { p: 商品, units: [{ serial, note }], picked: [serial], oldQty }
 const source = ref('');
 const notice = ref('');
@@ -196,6 +214,7 @@ function doPrint() { window.print(); }
 .l-name { font-size: 2.5mm; line-height: 3.2mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: bold; }
 
 @media screen {
+  .label-page { display: contents; }
   /* 螢幕預覽放大 2 倍比較好看清楚 */
   .label { zoom: 2; box-shadow: 0 1px 3px rgba(0,0,0,.15); border-radius: 1mm; }
 }
@@ -204,14 +223,18 @@ function doPrint() { window.print(); }
   .no-print { display: none !important; }
   .labels-page { padding: 0; background: #fff; min-height: 0; }
   .sheet { display: block; max-width: none; margin: 0; gap: 0; }
-  .label { page-break-after: always; break-after: page; }
-  .label:last-child { page-break-after: auto; break-after: auto; }
+  .label-page { position: relative; width: 50mm; height: 30mm; overflow: hidden; page-break-after: always; break-after: page; }
+  .label-page:last-child { page-break-after: auto; break-after: auto; }
+  /* 轉向：每頁變成 30 × 50 mm，標籤內容轉 90° 放進去 */
+  .rot-90 .label-page, .rot-270 .label-page { width: 30mm; height: 50mm; }
+  .rot-90 .label, .rot-270 .label { position: absolute; top: 0; left: 0; transform-origin: top left; }
+  .rot-90 .label { transform: translateX(30mm) rotate(90deg); }
+  .rot-270 .label { transform: translateY(50mm) rotate(-90deg); }
 }
 </style>
 
 <style>
 @media print {
-  @page { size: 50mm 30mm; margin: 0 !important; }
   html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
 }
 </style>
