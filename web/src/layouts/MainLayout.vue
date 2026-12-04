@@ -23,7 +23,7 @@
       </nav>
 
       <!-- AI 助手：點開在側欄旁邊跳出聊天視窗 -->
-      <button class="nav-item ai-nav" :class="{ active: ai?.show }" title="AI 助手" @click="ai?.toggle()">
+      <button v-if="auth.isAdmin" class="nav-item ai-nav" :class="{ active: ai?.show }" title="AI 助手" @click="ai?.toggle()">
         <img src="/brand/inmoto-mark.png" alt="" class="ai-nav-logo" />
         <span v-if="!collapsed" class="nav-label">AI 助手</span>
       </button>
@@ -101,7 +101,7 @@
       </div>
     </el-dialog>
 
-    <AiAssistant ref="ai" :left="(collapsed ? 68 : 232) + 16" />
+    <AiAssistant v-if="auth.isAdmin" ref="ai" :left="(collapsed ? 68 : 232) + 16" />
 
     <el-dialog v-model="pwd.show" title="修改密碼" width="420px">
       <el-form label-position="top" @submit.prevent>

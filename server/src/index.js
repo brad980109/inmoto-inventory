@@ -48,7 +48,7 @@ api.use('/inventory', inventory);
 api.use('/reports', (req, res, next) => (req.path === '/dashboard' ? next() : requireAdmin(req, res, next)), reports);
 api.use('/users', requireAdmin, usersRoutes);
 api.use('/audit', requireAdmin, auditRouter);
-api.use('/ai', ai);
+api.use('/ai', requireAdmin, ai); // AI 助手目前只開放管理員
 api.use('/system', requireAdmin, system);
 api.use((_req, _res, next) => next(new HttpError(404, '找不到 API')));
 app.use('/api', api);
