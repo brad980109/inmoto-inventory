@@ -16,6 +16,13 @@
           <el-button type="primary" icon="Printer" :disabled="!total" @click="doPrint">列印 {{ total }} 張</el-button>
         </div>
       </div>
+      <div class="adjust">
+        <span class="lbl">印出來大小或位置不對時微調：</span>
+        <span class="lbl">縮放</span><el-input-number v-model="adj.scale" :min="50" :max="150" :step="1" size="small" style="width: 100px" /><span class="lbl">%</span>
+        <span class="lbl">往右</span><el-input-number v-model="adj.dx" :min="-10" :max="10" :step="0.5" :precision="1" size="small" style="width: 100px" /><span class="lbl">mm</span>
+        <span class="lbl">往下</span><el-input-number v-model="adj.dy" :min="-10" :max="10" :step="0.5" :precision="1" size="small" style="width: 100px" /><span class="lbl">mm</span>
+        <el-button size="small" link type="primary" @click="Object.assign(adj, { scale: 100, dx: 0, dy: 0 })">還原</el-button>
+      </div>
       <div v-if="source" class="src">來源：{{ source }}</div>
       <el-alert v-if="notice" :title="notice" type="warning" :closable="false" show-icon style="margin-bottom: 8px" />
       <el-table :data="rows" size="small" border max-height="360">
@@ -43,12 +50,13 @@
       </el-table>
       <div class="tip">
         新進貨的商品每一個都有自己的編號，條碼內容是「料號.編號」，掃了就知道賣的是哪一個。舊貨（00000）的條碼不帶編號。<br />
-        TSC 印表機的「列印喜好設定」紙張請設 50 × 30 mm；列印視窗的「邊界」選「無」、縮放 100%、取消勾選「頁首及頁尾」。
+        <b>第一次使用：</b>TSC 印表機的「列印喜好設定」紙張設 50 × 30 mm。列印視窗的「邊界」選「無」、縮放 100%、取消勾選「頁首及頁尾」。<br />
+        <b>印出來太大、被切掉：</b>通常是「列印方向」和印表機設定不合。先試「不轉」；印出來是直的，就到 TSC「列印喜好設定」把方向改成「橫向」再印。都不行再用上面的「縮放」微調。
       </div>
     </div>
 
     <!-- 標籤（螢幕上放大預覽，列印時每張一頁） -->
-    <div class="sheet" :class="`rot-${rot}`">
+    <div class="sheet" :class="`rot-${rot}`" :style="adjStyle">
       <div v-for="l in labels" :key="l.key" class="label-page"><div class="label">
         <div class="l-top">
           <span class="brandmark"><img src="/brand/inmoto-mark.png" alt="" />INMOTO</span>
@@ -70,7 +78,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import JsBarcode from 'jsbarcode';
 import api from '../api';
@@ -85,7 +93,11 @@ const loading = ref(true);
 const rot = ref(localStorage.getItem('label_rot') || '90');
 const pageStyle = document.createElement('style');
 document.head.appendChild(pageStyle);
+// 微調（縮放、偏移），一樣記在這台電腦
+const adj = reactive({ scale: 100, dx: 0, dy: 0, ...JSON.parse(localStorage.getItem('label_adj') || '{}') });
+const adjStyle = computed(() => ({ '--s': adj.scale / 100, '--dx': `${adj.dx}mm`, '--dy': `${adj.dy}mm` }));
 watchEffect(() => {
+  localStorage.setItem('label_adj', JSON.stringify(adj));
   localStorage.setItem('label_rot', rot.value);
   const size = rot.value === '0' ? '50mm 30mm' : '30mm 50mm';
   pageStyle.textContent = `@media print { @page { size: ${size}; margin: 0 !important; } }`;
@@ -185,6 +197,7 @@ function doPrint() { window.print(); }
 .bar-head small { color: #888; font-weight: normal; font-size: 13px; margin-left: 6px; }
 .actions { display: flex; align-items: center; gap: 8px; }
 .lbl { color: #666; font-size: 13px; }
+.adjust { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .src { color: #666; font-size: 13px; margin-bottom: 8px; }
 .tip { margin-top: 10px; font-size: 12px; color: #8a6d3b; background: #FFF8E6; border-radius: 8px; padding: 8px 10px; }
 
@@ -228,9 +241,19 @@ function doPrint() { window.print(); }
   .label-page:last-child { page-break-after: auto; break-after: auto; }
   /* 轉向：每頁變成 30 × 50 mm，標籤內容轉 90° 放進去 */
   .rot-90 .label-page, .rot-270 .label-page { width: 30mm; height: 50mm; }
-  .rot-90 .label, .rot-270 .label { position: absolute; top: 0; left: 0; transform-origin: top left; }
-  .rot-90 .label { transform: translateX(30mm) rotate(90deg); }
-  .rot-270 .label { transform: translateY(50mm) rotate(-90deg); }
+  /* 縮放以頁面中心為準，再加上偏移 */
+  .label { position: absolute; top: 0; left: 0; transform-origin: top left; }
+  .rot-0 .label {
+    transform: translate(calc(var(--dx) + (1 - var(--s)) * 25mm), calc(var(--dy) + (1 - var(--s)) * 15mm)) scale(var(--s));
+  }
+  .rot-90 .label {
+    transform: translate(calc(var(--dx) + (1 - var(--s)) * 15mm), calc(var(--dy) + (1 - var(--s)) * 25mm))
+      translateX(calc(30mm * var(--s))) rotate(90deg) scale(var(--s));
+  }
+  .rot-270 .label {
+    transform: translate(calc(var(--dx) + (1 - var(--s)) * 15mm), calc(var(--dy) + (1 - var(--s)) * 25mm))
+      translateY(calc(50mm * var(--s))) rotate(-90deg) scale(var(--s));
+  }
 }
 </style>
 
