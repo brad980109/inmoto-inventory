@@ -2,7 +2,6 @@
   <div class="page" v-loading="loading">
     <div class="page-header">
       <h2 class="title">
-        <el-button icon="ArrowLeft" circle size="small" @click="goBack" />
         {{ isNew ? `新增${cfg.label}` : form.order_no }}
         <el-tag v-if="!isNew" :type="DOC_STATUS[form.status].type">{{ DOC_STATUS[form.status].label }}</el-tag>
         <el-tag v-if="form.legacy" type="info">舊系統匯入</el-tag>
@@ -262,10 +261,6 @@ async function setStatus(action, label) {
   load();
 }
 
-function goBack() {
-  if (window.history.state?.back) router.back();
-  else router.push(cfg.value.base);
-}
 
 onMounted(load);
 // 切回來時：草稿或新單保留目前輸入；已確認、作廢、結案的單據重抓最新狀態

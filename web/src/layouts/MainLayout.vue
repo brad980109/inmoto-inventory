@@ -37,6 +37,10 @@
     <div class="body">
       <header class="top">
         <div class="crumbs">
+          <div class="nav-btns">
+            <el-tooltip content="上一頁（Alt + ←）" :show-after="500"><el-button circle size="small" icon="ArrowLeft" :disabled="!hist.back" @click="router.back()" /></el-tooltip>
+            <el-tooltip content="下一頁（Alt + →）" :show-after="500"><el-button circle size="small" icon="ArrowRight" :disabled="!hist.forward" @click="router.forward()" /></el-tooltip>
+          </div>
           <span v-if="section" class="crumb-section">{{ section }}</span>
           <el-icon v-if="section" class="crumb-sep"><ArrowRight /></el-icon>
           <span class="crumb-title">{{ route.meta.title }}</span>
@@ -130,6 +134,12 @@ const auth = useAuth();
 const route = useRoute();
 const router = useRouter();
 
+// 共用的上一頁／下一頁：跟瀏覽器一樣照瀏覽紀錄走（vue-router 會在 history.state 記錄前後頁）
+const hist = reactive({ back: false, forward: false });
+const syncHist = () => { const s = window.history.state || {}; hist.back = !!s.back; hist.forward = !!s.forward; };
+syncHist();
+const offHist = router.afterEach(() => nextTick(syncHist));
+
 // 記住每頁的捲動位置，切回快取頁時捲回原處
 const mainEl = ref();
 const scrolls = {};
@@ -149,7 +159,7 @@ const offRemember = router.afterEach(remember);
 const offAfter = router.afterEach((to) => {
   nextTick(() => { if (mainEl.value) mainEl.value.scrollTop = scrolls[to.fullPath] || 0; });
 });
-onUnmounted(() => { offBefore(); offAfter(); offRemember(); });
+onUnmounted(() => { offBefore(); offAfter(); offRemember(); offHist(); });
 
 const groups = computed(() => NAV.filter((g) => !g.admin || auth.isAdmin));
 
@@ -259,6 +269,8 @@ async function changePassword() {
   padding: 0 28px; background: var(--bg);
 }
 .crumbs { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.nav-btns { display: flex; gap: 2px; margin-right: 6px; }
+.nav-btns .el-button + .el-button { margin-left: 0; }
 .crumb-section { color: var(--ink-3); }
 .crumb-sep { color: var(--ink-4); font-size: 11px; }
 .crumb-title { color: var(--ink); font-weight: 650; font-size: 18px; }

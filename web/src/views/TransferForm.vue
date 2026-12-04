@@ -2,7 +2,6 @@
   <div class="page" v-loading="loading">
     <div class="page-header">
       <h2>
-        <el-button icon="ArrowLeft" circle size="small" @click="$router.push('/transfers')" />
         {{ isNew ? '新增調撥單' : form.order_no }}
         <el-tag v-if="!isNew" :type="STATUS[form.status].type" style="margin-left: 8px">{{ STATUS[form.status].label }}</el-tag>
       </h2>

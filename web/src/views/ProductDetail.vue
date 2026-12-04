@@ -2,7 +2,6 @@
   <div class="page" v-loading="loading">
     <div class="page-header">
       <h2 class="title">
-        <el-button icon="ArrowLeft" circle size="small" @click="goBack" />
         <FieldHistory :changes="changes" field="name" label="品名">{{ p.name || '商品' }}</FieldHistory>
         <FieldHistory v-if="p.id && !p.active" :changes="changes" field="active" label="狀態"><el-tag type="info">已停用</el-tag></FieldHistory>
         <el-tag v-else-if="lvl === 'all'" type="danger">全部缺貨</el-tag>
@@ -251,10 +250,6 @@ async function toggleActive() {
   load();
 }
 
-function goBack() {
-  if (window.history.state?.back) router.back();
-  else router.push('/products');
-}
 
 onMounted(() => { load(); loadTab(1); });
 onReturn(() => { load(); loadTab(); }); // 從別頁切回來時更新庫存與紀錄
