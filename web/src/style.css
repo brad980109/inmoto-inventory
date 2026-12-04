@@ -281,3 +281,7 @@ body.print-mode .main a { color: inherit !important; text-decoration: none !impo
   body.print-mode .main { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
   .print-toolbar { display: none !important; }
 }
+
+/* 明細上已掃的條碼編號 */
+.serial-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.serial-chips .muted { font-size: 12px; }

@@ -25,9 +25,33 @@ export function useScan(fn) {
 
 /* ---------- 單據頁共用：把掃到的商品加進明細 ---------- */
 // items：明細陣列 ref；newRow：建立空白列；fill(row, p)：選了商品後要做的事（帶入單價等）
-export function addScannedItem(items, p, newRow, fill) {
+// track：要記錄編號時傳 { warehouseId, whName }（銷貨、調撥）；不傳就只加數量（報價、訂單、採購、進貨）
+export function addScannedItem(items, p, newRow, fill, track = null) {
   const list = items.value;
   let row = list.find((r) => r.product_id === p.id && !r.src_item_id);
+  const serial = track && p.serial > 0 && (!row || (Number(row.qty) || 0) >= 0) ? p.serial : 0;
+
+  if (serial) {
+    const used = list.flatMap((r) => (r.product_id === p.id ? r.serials || [] : []));
+    if (used.includes(serial)) {
+      ElMessage.warning({ message: `編號 ${fmtSerial(serial)} 已經掃過了`, duration: 2500 });
+      return row;
+    }
+    const here = p.units?.[track.warehouseId];
+    if (!here?.units.some((u) => u.serial === serial)) {
+      ElMessage.error({ message: `${p.internal_sku} 編號 ${fmtSerial(serial)} 不在${track.whName}倉（可能已賣出或在其他倉）`, duration: 4000 });
+      return row;
+    }
+    // 還有更舊的沒拿：提醒先賣舊的（不擋）
+    const older = [];
+    if (here.old > 0) older.push(`00000×${here.old}`);
+    older.push(...here.units.filter((u) => u.serial < serial && !used.includes(u.serial)).map((u) => fmtSerial(u.serial)));
+    if (older.length) {
+      const list2 = older.length > 4 ? [...older.slice(0, 4), `…共 ${older.length} 項`] : older;
+      ElMessage.warning({ message: `${track.whName}還有更舊的：${list2.join('、')}，建議先賣舊的`, duration: 5000, showClose: true });
+    }
+  }
+
   if (row) {
     row.qty = (Number(row.qty) || 0) + 1;
   } else {
@@ -37,9 +61,18 @@ export function addScannedItem(items, p, newRow, fill) {
     row.qty = 1;
     fill(row, p);
   }
+  if (serial) row.serials = [...(row.serials || []), serial].sort((a, b) => a - b);
   flash(row);
-  ElMessage.success({ message: `已加入：${p.internal_sku} ${p.name}（數量 ${row.qty}）`, duration: 1500 });
+  ElMessage.success({ message: `已加入：${p.internal_sku} ${p.name}${serial ? ` 編號 ${fmtSerial(serial)}` : ''}（數量 ${row.qty}）`, duration: 1500 });
   return row;
+}
+
+export const fmtSerial = (n) => String(n).padStart(5, '0');
+
+// 移除明細上某個已掃的編號（數量一起減 1）
+export function removeSerial(row, n) {
+  row.serials = (row.serials || []).filter((x) => x !== n);
+  if ((Number(row.qty) || 0) > 1) row.qty -= 1;
 }
 
 // 剛加入 / 數量變動的那一列閃一下

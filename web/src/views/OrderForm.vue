@@ -17,7 +17,9 @@
         <el-button v-if="auth.isAdmin && form.status === 'confirmed' && Math.abs(form.balance) > 0.005"
           type="success" plain icon="Money" @click="moneyDlg.open(form.party_id, form.party_name, form.id)">{{ cfg.moneyAction }}</el-button>
         <el-button v-if="!isNew" icon="Printer" @click="printDoc(kind, props.id)">列印</el-button>
-        <el-button v-if="!isNew && kind === 'purchase'" icon="Postcard" @click="printLabels({ purchase: props.id })">印條碼</el-button>
+        <el-tooltip v-if="!isNew && kind === 'purchase'" :disabled="form.status === 'confirmed'" content="確認入庫後才會產生編號，才能印條碼">
+          <span style="margin-left: 12px"><el-button icon="Postcard" :disabled="form.status !== 'confirmed'" @click="printLabels({ purchase: props.id })">印條碼</el-button></span>
+        </el-tooltip>
         <el-button v-if="form.status === 'confirmed' && !form.legacy" type="danger" plain @click="voidOrder">作廢</el-button>
       </div>
     </div>
@@ -89,6 +91,10 @@
             <router-link v-else-if="row.product" :to="`/products/${row.product.id}`">{{ row.product.name }}</router-link>
             <div v-if="row.src_item_id && row.src_qty" class="muted">{{ cfg.srcLabel }}：訂 {{ row.src_qty }}，已交 {{ row.src_done_qty }}</div>
             <div v-if="row.note" class="muted">{{ row.note }}</div>
+            <div v-if="row.serials?.length" class="serial-chips">
+              <span class="muted">編號</span>
+              <el-tag v-for="n in row.serials" :key="n" size="small" :closable="editable" @close="removeSerial(row, n)">{{ fmtSerial(n) }}</el-tag>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="內部料號" width="140" show-overflow-tooltip><template #default="{ row }">{{ row.product?.internal_sku }}</template></el-table-column>
@@ -153,7 +159,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { onReturn, dropCache } from '../utils/keepAlive';
 import api from '../api';
 import { printDoc, printLabels } from '../utils/print';
-import { useScan, addScannedItem, scanRowClass } from '../utils/scanner';
+import { useScan, addScannedItem, scanRowClass, fmtSerial, removeSerial } from '../utils/scanner';
 import { money, num, STATUS, today, PAYMENT_METHODS, methodLabel } from '../utils/format';
 import Thumb from '../components/Thumb.vue';
 import ProductPicker from '../components/ProductPicker.vue';
@@ -203,13 +209,15 @@ const addRow = () => items.value.push({ product_id: null, product: null, qty: 1,
 
 function onPick(row, p) {
   row.product = p;
+  row.serials = [];
   if (p) row.price = p[props.kind === 'sale' ? priceKey.value : cfg.value.priceKey] || 0;
 }
 
 // 掃條碼：草稿狀態直接加入明細；已確認的單據改成跳到商品頁
 useScan((p) => {
   if (!editable.value) return false;
-  addScannedItem(items, p, () => ({ product_id: null, product: null, qty: 1, price: 0 }), onPick);
+  addScannedItem(items, p, () => ({ product_id: null, product: null, qty: 1, price: 0 }), onPick,
+    props.kind === 'sale' && form.warehouse_id ? { warehouseId: form.warehouse_id, whName: whName.value } : null);
   return true;
 });
 
@@ -244,7 +252,7 @@ async function load() {
     const o = await api.get(`${cfg.value.base}/${props.id}`);
     Object.assign(form, o);
     items.value = o.items.map((it) => ({
-      product_id: it.product_id, qty: it.qty, price: it.price, note: it.note,
+      product_id: it.product_id, qty: it.qty, price: it.price, note: it.note, serials: it.serials || [],
       src_item_id: it.src_item_id, src_qty: it.src_qty, src_done_qty: it.src_done_qty, item_warehouse_name: it.item_warehouse_name,
       product: { id: it.product_id, internal_sku: it.internal_sku, supplier_sku: it.supplier_sku, name: it.name, unit: it.unit, image_path: it.image_path, stock: it.stock, stocks: it.stocks },
     }));
@@ -272,7 +280,7 @@ async function save(confirm) {
     const body = {
       party_id: form.party_id, warehouse_id: form.warehouse_id, payment_method: form.payment_method,
       order_date: form.order_date, note: form.note, src_order_id: form.src_order_id || null,
-      items: valid.map((it) => ({ product_id: it.product_id, qty: it.qty, price: it.price, src_item_id: it.src_item_id, note: it.note })),
+      items: valid.map((it) => ({ product_id: it.product_id, qty: it.qty, price: it.price, src_item_id: it.src_item_id, note: it.note, serials: it.serials || [] })),
     };
     let id = props.id;
     if (isNew.value) id = (await api.post(cfg.value.base, body)).id;

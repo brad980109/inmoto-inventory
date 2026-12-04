@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, tx, attachStocks } from '../db.js';
 import { audit } from '../audit.js';
-import { changeStock } from '../stock.js';
+import { changeStock, cleanSerials, movedSerials, serialsAt } from '../stock.js';
 import { diffProduct, recordChanges } from '../productChanges.js';
 import { bad, notFound, str, toInt, toNum, pagedQuery, today, PAYMENT_METHODS, round2 } from '../util.js';
 
@@ -77,7 +77,7 @@ function orderRouter(kind) {
     if (!order) throw notFound(`找不到${cfg.label}`);
     order.party_id = order[cfg.fk];
     order.items = db.prepare(`
-      SELECT i.id, i.product_id, i.qty, i.price, i.qty * i.price AS amount, i.src_item_id, i.note,
+      SELECT i.id, i.product_id, i.qty, i.price, i.qty * i.price AS amount, i.src_item_id, i.note, i.serials,
         i.warehouse_id, iw.name AS item_warehouse_name,
         p.internal_sku, p.supplier_sku, p.name, p.unit, p.image_path, p.stock,
         si.qty AS src_qty, si.done_qty AS src_done_qty
@@ -86,6 +86,7 @@ function orderRouter(kind) {
       LEFT JOIN ${cfg.src.items} si ON si.id = i.src_item_id
       WHERE i.order_id = ? ORDER BY i.id`).all(id);
     attachStocks(order.items, 'product_id');
+    order.items.forEach((it) => { it.serials = cleanSerials(it.serials); });
     if (order.src_order_id) {
       order.src_order = db.prepare(`SELECT id, order_no FROM ${cfg.src.orders} WHERE id = ?`).get(order.src_order_id) || null;
     }
@@ -97,6 +98,15 @@ function orderRouter(kind) {
   }
 
   r.get('/:id', (req, res) => res.json(loadOrder(toInt(req.params.id))));
+
+  // 這張單入庫時產生的條碼編號（印條碼用）
+  r.get('/:id/units', (req, res) => {
+    const o = db.prepare(`SELECT order_no, status FROM ${cfg.orders} WHERE id = ?`).get(toInt(req.params.id));
+    if (!o) throw notFound(`找不到${cfg.label}`);
+    const rows = db.prepare(`SELECT u.product_id, u.serial, u.warehouse_id FROM product_units u
+      WHERE u.in_ref = ? ORDER BY u.product_id, u.serial`).all(o.order_no);
+    res.json({ status: o.status, units: rows });
+  });
 
   function parseBody(body) {
     const partyId = toInt(body.party_id);
@@ -118,6 +128,7 @@ function orderRouter(kind) {
       price: toNum(it.price),
       src_item_id: srcOrderId ? toInt(it.src_item_id) : null,
       note: str(it.note),
+      serials: cleanSerials(it.serials),
     }));
     if (!items.length) throw bad('請至少加入一項商品');
     for (const it of items) {
@@ -133,7 +144,7 @@ function orderRouter(kind) {
     return { partyId, warehouseId, paymentMethod, orderDate, items, total, srcOrderId, note: str(body.note) };
   }
 
-  const insertItem = db.prepare(`INSERT INTO ${cfg.items} (order_id, product_id, qty, price, src_item_id, note) VALUES (?, ?, ?, ?, ?, ?)`);
+  const insertItem = db.prepare(`INSERT INTO ${cfg.items} (order_id, product_id, qty, price, src_item_id, note, serials) VALUES (?, ?, ?, ?, ?, ?, ?)`);
 
   r.post('/', (req, res) => {
     const b = parseBody(req.body);
@@ -144,7 +155,7 @@ function orderRouter(kind) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(orderNo, b.partyId, b.warehouseId, b.paymentMethod, b.orderDate, b.total, b.note, b.srcOrderId, req.user.username);
       const id = Number(lastInsertRowid);
-      b.items.forEach((it) => insertItem.run(id, it.product_id, it.qty, it.price, it.src_item_id, it.note));
+      b.items.forEach((it) => insertItem.run(id, it.product_id, it.qty, it.price, it.src_item_id, it.note, it.serials.length ? JSON.stringify(it.serials) : null));
       return { id, order_no: orderNo };
     });
     audit(req, `新增${cfg.label}`, result.order_no);
@@ -161,7 +172,7 @@ function orderRouter(kind) {
       db.prepare(`UPDATE ${cfg.orders} SET ${cfg.fk} = ?, warehouse_id = ?, payment_method = ?, order_date = ?, total = ?, note = ?, src_order_id = ? WHERE id = ?`)
         .run(b.partyId, b.warehouseId, b.paymentMethod, b.orderDate, b.total, b.note, b.srcOrderId, id);
       db.prepare(`DELETE FROM ${cfg.items} WHERE order_id = ?`).run(id);
-      b.items.forEach((it) => insertItem.run(id, it.product_id, it.qty, it.price, it.src_item_id, it.note));
+      b.items.forEach((it) => insertItem.run(id, it.product_id, it.qty, it.price, it.src_item_id, it.note, it.serials.length ? JSON.stringify(it.serials) : null));
       return o;
     });
     audit(req, `修改${cfg.label}`, order.order_no);
@@ -209,11 +220,14 @@ function orderRouter(kind) {
       const o = db.prepare(`SELECT * FROM ${cfg.orders} WHERE id = ?`).get(id);
       if (!o) throw notFound(`找不到${cfg.label}`);
       if (o.status !== 'draft') throw bad('此單據已確認或已作廢');
-      const items = db.prepare(`SELECT product_id, qty, price FROM ${cfg.items} WHERE order_id = ?`).all(id);
+      const items = db.prepare(`SELECT product_id, qty, price, serials FROM ${cfg.items} WHERE order_id = ?`).all(id);
       for (const it of items) {
+        const delta = cfg.sign * it.qty;
         changeStock({
-          productId: it.product_id, warehouseId: o.warehouse_id, delta: cfg.sign * it.qty,
+          productId: it.product_id, warehouseId: o.warehouse_id, delta,
           type: kind, refNo: o.order_no, username: req.user.username,
+          serials: cleanSerials(it.serials),
+          newSerials: kind === 'purchase' && delta > 0, // 進貨入庫：每一個都產生新的條碼編號
         });
       }
       if (kind === 'purchase') {
@@ -262,11 +276,17 @@ function orderRouter(kind) {
         if (manual.length) throw bad(`此單已有${cfg.money.label}沖帳（${manual.map((m) => m.receipt_no).join('、')}），請先作廢${cfg.money.label}`);
         // 作廢自動產生的收付款單
         db.prepare(`UPDATE ${cfg.money.table} SET status = 'void' WHERE auto = 1 AND id IN (SELECT receipt_id FROM ${cfg.money.alloc} WHERE order_id = ?)`).run(id);
-        const items = db.prepare(`SELECT product_id, qty FROM ${cfg.items} WHERE order_id = ?`).all(id);
+        const items = db.prepare(`SELECT product_id, SUM(qty) AS qty FROM ${cfg.items} WHERE order_id = ? GROUP BY product_id`).all(id);
         for (const it of items) {
+          const delta = -cfg.sign * it.qty;
+          // 當初出庫的編號放回來；當初入庫（含新產生）的編號拿走——只處理目前狀態還對得上的
+          const serials = delta > 0
+            ? serialsAt(it.product_id, movedSerials(o.order_no, it.product_id, 'out'), null)
+            : serialsAt(it.product_id, movedSerials(o.order_no, it.product_id, 'in'), o.warehouse_id);
           changeStock({
-            productId: it.product_id, warehouseId: o.warehouse_id, delta: -cfg.sign * it.qty,
+            productId: it.product_id, warehouseId: o.warehouse_id, delta,
             type: 'void', refNo: o.order_no, note: reason, username: req.user.username,
+            serials: serials.slice(0, Math.abs(delta)),
           });
         }
         applySource(id, -1);

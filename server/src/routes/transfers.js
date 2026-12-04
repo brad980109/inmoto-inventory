@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, tx, attachStocks } from '../db.js';
 import { audit } from '../audit.js';
-import { changeStock } from '../stock.js';
+import { changeStock, cleanSerials, movedSerials, serialsAt } from '../stock.js';
 import { bad, notFound, str, toInt, pagedQuery, today } from '../util.js';
 
 /** 調撥單：確認後從來源倉扣、目的倉加；作廢則反向 */
@@ -43,10 +43,11 @@ function loadOrder(id) {
   const order = db.prepare(`${LIST_SELECT} WHERE o.id = ?`).get(id);
   if (!order) throw notFound('找不到調撥單');
   order.items = db.prepare(`
-    SELECT i.id, i.product_id, i.qty, p.internal_sku, p.supplier_sku, p.name, p.unit, p.image_path, p.stock
+    SELECT i.id, i.product_id, i.qty, i.serials, p.internal_sku, p.supplier_sku, p.name, p.unit, p.image_path, p.stock
     FROM transfer_items i JOIN products p ON p.id = i.product_id
     WHERE i.order_id = ? ORDER BY i.id`).all(id);
   attachStocks(order.items, 'product_id');
+  order.items.forEach((it) => { it.serials = cleanSerials(it.serials); });
   return order;
 }
 
@@ -64,6 +65,7 @@ function parseBody(body) {
   const items = (Array.isArray(body.items) ? body.items : []).map((it) => ({
     product_id: toInt(it.product_id),
     qty: toInt(it.qty, 0),
+    serials: cleanSerials(it.serials),
   }));
   if (!items.length) throw bad('請至少加入一項商品');
   for (const it of items) {
@@ -73,7 +75,7 @@ function parseBody(body) {
   return { from, to, orderDate, items, note: str(body.note) };
 }
 
-const insertItem = db.prepare('INSERT INTO transfer_items (order_id, product_id, qty) VALUES (?, ?, ?)');
+const insertItem = db.prepare('INSERT INTO transfer_items (order_id, product_id, qty, serials) VALUES (?, ?, ?, ?)');
 
 function nextOrderNo(date) {
   const base = `TR-${date.replaceAll('-', '')}-`;
@@ -90,7 +92,7 @@ transfers.post('/', (req, res) => {
       INSERT INTO transfer_orders (order_no, from_warehouse_id, to_warehouse_id, order_date, note, created_by)
       VALUES (?, ?, ?, ?, ?, ?)`).run(orderNo, b.from, b.to, b.orderDate, b.note, req.user.username);
     const id = Number(lastInsertRowid);
-    b.items.forEach((it) => insertItem.run(id, it.product_id, it.qty));
+    b.items.forEach((it) => insertItem.run(id, it.product_id, it.qty, it.serials.length ? JSON.stringify(it.serials) : null));
     return { id, order_no: orderNo };
   });
   audit(req, '新增調撥單', result.order_no);
@@ -107,7 +109,7 @@ transfers.put('/:id', (req, res) => {
     db.prepare('UPDATE transfer_orders SET from_warehouse_id = ?, to_warehouse_id = ?, order_date = ?, note = ? WHERE id = ?')
       .run(b.from, b.to, b.orderDate, b.note, id);
     db.prepare('DELETE FROM transfer_items WHERE order_id = ?').run(id);
-    b.items.forEach((it) => insertItem.run(id, it.product_id, it.qty));
+    b.items.forEach((it) => insertItem.run(id, it.product_id, it.qty, it.serials.length ? JSON.stringify(it.serials) : null));
     return o;
   });
   audit(req, '修改調撥單', o.order_no);
@@ -125,11 +127,15 @@ transfers.delete('/:id', (req, res) => {
 });
 
 function move(o, { reverse, type, note, username }) {
-  const items = db.prepare('SELECT product_id, qty FROM transfer_items WHERE order_id = ?').all(o.id);
+  const items = db.prepare('SELECT product_id, qty, serials FROM transfer_items WHERE order_id = ?').all(o.id);
   const [out, into] = reverse ? [o.to_warehouse_id, o.from_warehouse_id] : [o.from_warehouse_id, o.to_warehouse_id];
   for (const it of items) {
-    changeStock({ productId: it.product_id, warehouseId: out, delta: -it.qty, type, refNo: o.order_no, note, username });
-    changeStock({ productId: it.product_id, warehouseId: into, delta: it.qty, type, refNo: o.order_no, note, username });
+    // 編號跟著移動：轉出時扣了哪些號，轉入就放哪些號；作廢時把當初移過去的號移回來
+    const want = reverse
+      ? serialsAt(it.product_id, movedSerials(o.order_no, it.product_id, 'in'), out)
+      : cleanSerials(it.serials);
+    const taken = changeStock({ productId: it.product_id, warehouseId: out, delta: -it.qty, type, refNo: o.order_no, note, username, serials: want.slice(0, it.qty) });
+    changeStock({ productId: it.product_id, warehouseId: into, delta: it.qty, type, refNo: o.order_no, note, username, serials: taken.serials });
   }
 }
 

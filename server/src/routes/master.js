@@ -8,6 +8,7 @@ import { COST_KEYS } from '../auth.js';
 import { audit } from '../audit.js';
 import { bad, notFound, str, toInt, toNum, pagedQuery } from '../util.js';
 import { diffProduct, recordChanges, describeChanges, productChanges } from '../productChanges.js';
+import { unitStock } from '../stock.js';
 
 /* ---------------- 倉庫 ---------------- */
 export const warehouses = Router();
@@ -211,13 +212,31 @@ products.get('/brands', (_req, res) => {
 });
 
 // 掃條碼：條碼內容＝內部料號（我們印的標籤），找不到再比對廠商料號（原廠包裝上的條碼）；大小寫、前後空白不計
+// 新標籤的條碼＝「內部料號.編號」（例 8602-AUT-ACLC-788-BK.00003）；舊標籤沒有編號＝00000
 products.get('/lookup', (req, res) => {
   const code = str(req.query.code);
   if (!code) return res.json([]);
-  let rows = db.prepare(`${PRODUCT_SELECT} WHERE UPPER(TRIM(p.internal_sku)) = UPPER(?) ORDER BY p.active DESC LIMIT 5`).all(code);
+  const bySku = (c) => db.prepare(`${PRODUCT_SELECT} WHERE UPPER(TRIM(p.internal_sku)) = UPPER(?) ORDER BY p.active DESC LIMIT 5`).all(c);
+  let serial = 0;
+  let rows = bySku(code);
+  const m = !rows.length && code.match(/^(.+)\.(\d{5})$/);
+  if (m) {
+    rows = bySku(m[1]);
+    if (rows.length) serial = Number(m[2]);
+  }
   if (!rows.length) rows = db.prepare(`${PRODUCT_SELECT} WHERE UPPER(TRIM(p.supplier_sku)) = UPPER(?) ORDER BY p.active DESC, p.internal_sku LIMIT 20`).all(code);
   attachStocks(rows);
+  // 只有一項時附上編號庫存，前端用來提醒「還有更舊的」
+  rows.forEach((r) => { r.serial = serial; if (rows.length === 1) r.units = unitStock(r.id); });
   res.json(rows);
+});
+
+// 商品各倉的編號庫存（商品頁、印條碼用）
+products.get('/:id/units', (req, res) => {
+  const id = toInt(req.params.id);
+  const units = unitStock(id);
+  const all = db.prepare('SELECT serial, warehouse_id, in_date, in_ref, out_ref FROM product_units WHERE product_id = ? ORDER BY serial').all(id);
+  res.json({ byWarehouse: units, total: all.length, maxSerial: all.length ? all[all.length - 1].serial : 0 });
 });
 
 // 篩選面板用：在目前條件（關鍵字、有貨、狀態、另一個篩選）下，每個分類 / 品牌各有幾項商品

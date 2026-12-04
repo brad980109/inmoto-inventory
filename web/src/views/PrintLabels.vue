@@ -11,39 +11,54 @@
         </div>
       </div>
       <div v-if="source" class="src">來源：{{ source }}</div>
-      <el-table :data="rows" size="small" border max-height="300">
-        <el-table-column label="內部料號" prop="p.internal_sku" min-width="170" />
-        <el-table-column label="品名" prop="p.name" min-width="220" show-overflow-tooltip />
-        <el-table-column label="品牌" prop="p.brand" width="110" />
-        <el-table-column label="定價" width="90" align="right">
+      <el-alert v-if="notice" :title="notice" type="warning" :closable="false" show-icon style="margin-bottom: 8px" />
+      <el-table :data="rows" size="small" border max-height="360">
+        <el-table-column label="內部料號" prop="p.internal_sku" min-width="160" />
+        <el-table-column label="品名" prop="p.name" min-width="170" show-overflow-tooltip />
+        <el-table-column label="定價" width="80" align="right">
           <template #default="{ row }">{{ price(row.p) }}</template>
         </el-table-column>
-        <el-table-column label="張數" width="150" align="center">
-          <template #default="{ row }"><el-input-number v-model="row.qty" :min="0" :max="999" size="small" /></template>
+        <el-table-column label="編號（一張一個號）" min-width="260">
+          <template #default="{ row }">
+            <div v-if="row.units.length" class="serial-pick">
+              <el-checkbox-group v-model="row.picked" size="small">
+                <el-checkbox-button v-for="u in row.units" :key="u.serial" :value="u.serial">
+                  {{ fmtSerial(u.serial) }}<small v-if="u.note">{{ u.note }}</small>
+                </el-checkbox-button>
+              </el-checkbox-group>
+              <el-button v-if="row.units.length > 1" link type="primary" size="small" @click="toggleAll(row)">{{ row.picked.length === row.units.length ? '全不選' : '全選' }}</el-button>
+            </div>
+            <span v-else class="muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="00000 舊貨張數" width="140" align="center">
+          <template #default="{ row }"><el-input-number v-model="row.oldQty" :min="0" :max="999" size="small" style="width: 110px" /></template>
         </el-table-column>
       </el-table>
       <div class="tip">
+        新進貨的商品每一個都有自己的編號，條碼內容是「料號.編號」，掃了就知道賣的是哪一個。舊貨（00000）的條碼不帶編號。<br />
         TSC 印表機的「列印喜好設定」紙張請設 50 × 30 mm；列印視窗的「邊界」選「無」、縮放 100%、取消勾選「頁首及頁尾」。
       </div>
     </div>
 
     <!-- 標籤（螢幕上放大預覽，列印時每張一頁） -->
     <div class="sheet">
-      <template v-for="row in rows" :key="row.p.id">
-        <div v-for="n in row.qty" :key="n" class="label">
-          <div class="l-top">
-            <span class="brandmark"><img src="/brand/inmoto-mark.png" alt="" />INMOTO</span>
-            <span class="l-date">{{ dateCode }}</span>
-          </div>
-          <svg class="l-bar" :ref="(el) => drawBarcode(el, row.p.internal_sku)"></svg>
-          <div class="l-sku">{{ row.p.internal_sku }}</div>
-          <div class="l-mid">
-            <span class="l-brand"><img src="/brand/inmoto-mark.png" alt="" />{{ row.p.brand }} {{ row.p.supplier_sku }}</span>
-            <span class="l-price">{{ price(row.p) }}</span>
-          </div>
-          <div class="l-name">{{ row.p.name }}</div>
+      <div v-for="l in labels" :key="l.key" class="label">
+        <div class="l-top">
+          <span class="brandmark"><img src="/brand/inmoto-mark.png" alt="" />INMOTO</span>
+          <span class="l-date">{{ dateCode }}</span>
         </div>
-      </template>
+        <svg class="l-bar" :ref="(el) => drawBarcode(el, l.code)"></svg>
+        <div class="l-sku" :class="{ 'has-serial': l.serial }">
+          <span :style="skuStyle(l)">{{ l.p.internal_sku }}</span>
+          <b v-if="l.serial" class="l-serial">編號 {{ fmtSerial(l.serial) }}</b>
+        </div>
+        <div class="l-mid">
+          <span class="l-brand"><img src="/brand/inmoto-mark.png" alt="" />{{ l.p.brand }} {{ l.p.supplier_sku }}</span>
+          <span class="l-price">{{ price(l.p) }}</span>
+        </div>
+        <div class="l-name">{{ l.p.name }}</div>
+      </div>
     </div>
   </div>
 </template>
@@ -53,12 +68,16 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import JsBarcode from 'jsbarcode';
 import api from '../api';
+import { useWarehouses } from '../stores/warehouses';
 
 const route = useRoute();
+const wh = useWarehouses();
 const loading = ref(true);
-const rows = ref([]); // { p: product, qty }
+const rows = ref([]); // { p: 商品, units: [{ serial, note }], picked: [serial], oldQty }
 const source = ref('');
+const notice = ref('');
 const pad = (n) => String(n).padStart(2, '0');
+const fmtSerial = (n) => String(n).padStart(5, '0');
 const now = new Date();
 const date = ref(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
 
@@ -67,11 +86,25 @@ const dateCode = computed(() => {
   const [y, m, d] = (date.value || '').split('-');
   return y ? `${d}${y}${m}` : '';
 });
-const total = computed(() => rows.value.reduce((s, r) => s + (r.qty || 0), 0));
+// 每張標籤：有編號的條碼內容是「料號.00003」；舊貨（00000）只有料號
+const labels = computed(() => rows.value.flatMap((r) => [
+  ...[...r.picked].sort((a, b) => a - b).map((n) => ({ key: `${r.p.id}-${n}`, p: r.p, serial: n, code: `${r.p.internal_sku}.${fmtSerial(n)}` })),
+  ...Array.from({ length: r.oldQty || 0 }, (_, i) => ({ key: `${r.p.id}-old-${i}`, p: r.p, serial: 0, code: r.p.internal_sku })),
+]));
+const total = computed(() => labels.value.length);
 const price = (p) => {
   const v = Number(p.list_price) || Number(p.sale_price) || 0;
   return v ? `$${Math.round(v).toLocaleString('en-US')}` : '';
 };
+// 料號太長時把字縮小，整串都印得出來（旁邊要留位置給「編號 00003」）
+function skuStyle(l) {
+  if (!l.serial) return null;
+  const mm = Math.min(2.4, 29 / (l.p.internal_sku.length * 0.62));
+  return { fontSize: `${mm.toFixed(2)}mm` };
+}
+function toggleAll(row) {
+  row.picked = row.picked.length === row.units.length ? [] : row.units.map((u) => u.serial);
+}
 
 function drawBarcode(el, text) {
   if (!el || !text || el.dataset.code === text) return;
@@ -87,24 +120,35 @@ function drawBarcode(el, text) {
   } catch { /* 料號含無法編碼的字元時就不畫 */ }
 }
 
-async function loadProduct(id) {
-  return api.get(`/products/${id}`);
-}
+const loadProduct = (id) => api.get(`/products/${id}`);
+const whName = (id) => wh.list.find((w) => w.id === id)?.name || '';
 
 onMounted(async () => {
   try {
+    await wh.load();
     const q = route.query;
     if (q.purchase) {
-      const o = await api.get(`/purchases/${q.purchase}`);
+      // 進貨單：列出這張單確認入庫時產生的編號，預設全選（已賣出的不勾）
+      const [o, u] = await Promise.all([api.get(`/purchases/${q.purchase}`), api.get(`/purchases/${q.purchase}/units`)]);
       source.value = `進貨單 ${o.order_no}（${o.party_name || ''}）`;
-      // 同一商品合併張數，數量預設＝進貨數量
-      const qtyBy = new Map();
-      for (const it of o.items || []) qtyBy.set(it.product_id, (qtyBy.get(it.product_id) || 0) + Math.max(0, Math.round(it.qty || 0)));
-      const prods = await Promise.all([...qtyBy.keys()].map(loadProduct));
-      rows.value = prods.map((p) => ({ p, qty: qtyBy.get(p.id) }));
+      if (u.status !== 'confirmed') notice.value = '這張進貨單還沒確認入庫，確認後才會產生編號。';
+      const ids = [...new Set((o.items || []).filter((it) => it.qty > 0).map((it) => it.product_id))];
+      const prods = await Promise.all(ids.map(loadProduct));
+      rows.value = prods.map((p) => {
+        const mine = u.units.filter((x) => x.product_id === p.id);
+        return {
+          p,
+          units: mine.map((x) => ({ serial: x.serial, note: x.warehouse_id ? '' : '已賣出' })),
+          picked: mine.filter((x) => x.warehouse_id).map((x) => x.serial),
+          oldQty: 0,
+        };
+      });
     } else if (q.product) {
-      const p = await loadProduct(q.product);
-      rows.value = [{ p, qty: Number(q.qty) || 1 }];
+      // 商品頁：列出目前在庫的編號讓你勾；舊貨（00000）填張數
+      const [p, u] = await Promise.all([loadProduct(q.product), api.get(`/products/${q.product}/units`)]);
+      const list = Object.entries(u.byWarehouse || {}).flatMap(([w, v]) => v.units.map((x) => ({ serial: x.serial, note: whName(Number(w)) })))
+        .sort((a, b) => a.serial - b.serial);
+      rows.value = [{ p, units: list, picked: [], oldQty: list.length ? 0 : Number(q.qty) || 1 }];
     }
   } finally {
     loading.value = false;
@@ -139,7 +183,12 @@ function doPrint() { window.print(); }
 .brandmark img { height: 3.8mm; }
 .l-date { font-size: 2.4mm; font-weight: bold; letter-spacing: .1mm; }
 .l-bar { display: block; width: 100%; height: 9.5mm; margin-top: .8mm; shape-rendering: crispEdges; }
-.l-sku { text-align: center; font-size: 2.7mm; font-weight: bold; line-height: 3.3mm; letter-spacing: .15mm; }
+.l-sku { text-align: center; font-size: 2.7mm; font-weight: bold; line-height: 3.3mm; letter-spacing: .15mm; white-space: nowrap; overflow: hidden; }
+.l-sku.has-serial { display: flex; justify-content: space-between; align-items: baseline; gap: 1mm; text-align: left; font-size: 2.4mm; letter-spacing: 0; }
+.l-sku.has-serial > span { overflow: hidden; }
+.l-serial { font-size: 3.1mm; font-weight: 900; flex-shrink: 0; }
+.serial-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.serial-pick small { margin-left: 4px; opacity: .7; font-size: 11px; }
 .l-mid { display: flex; justify-content: space-between; align-items: center; margin-top: .4mm; line-height: 3.6mm; }
 .l-brand { display: flex; align-items: center; gap: .8mm; font-size: 2.5mm; font-weight: bold; white-space: nowrap; overflow: hidden; }
 .l-brand img { height: 2.8mm; }

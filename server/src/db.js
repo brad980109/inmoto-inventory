@@ -221,6 +221,33 @@ addColumns('products', {
 });
 addColumns('suppliers', { code: 'TEXT' });
 addColumns('users', { deleted_at: 'TEXT' }); // 刪除帳號＝標記刪除（保留單據、紀錄上的帳號名稱）
+
+/* ---------- 條碼編號：每個實體商品一個編號（每個商品各自從 1 開始），編號 0 = 舊貨（不逐一記錄） ---------- */
+// 某倉的 00000 數量 = 該倉庫存 − 該倉有編號的件數
+db.exec(`
+CREATE TABLE IF NOT EXISTS product_units (
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  serial INTEGER NOT NULL,
+  warehouse_id INTEGER REFERENCES warehouses(id),   -- NULL = 已出庫
+  in_ref TEXT,                                      -- 產生這個編號的進貨單
+  in_date TEXT NOT NULL DEFAULT (date('now','localtime')),
+  out_ref TEXT,
+  updated_at TEXT NOT NULL DEFAULT ${NOW},
+  PRIMARY KEY (product_id, serial)
+);
+CREATE INDEX IF NOT EXISTS idx_units_wh ON product_units(product_id, warehouse_id, serial);
+CREATE TABLE IF NOT EXISTS unit_moves (
+  id INTEGER PRIMARY KEY,
+  ref_no TEXT,
+  type TEXT NOT NULL,
+  product_id INTEGER NOT NULL,
+  serial INTEGER NOT NULL,
+  from_wh INTEGER,
+  to_wh INTEGER,
+  created_at TEXT NOT NULL DEFAULT ${NOW}
+);
+CREATE INDEX IF NOT EXISTS idx_unit_moves_ref ON unit_moves(ref_no, product_id);
+`);
 addColumns('customers', { code: 'TEXT' });
 addColumns('warehouses', { alert: 'INTEGER NOT NULL DEFAULT 1' }); // 是否納入紅黃缺貨判斷
 db.exec(`
@@ -254,6 +281,10 @@ function rebuildItems(table, orderTable) {
 }
 rebuildItems('purchase_items', 'purchase_orders');
 rebuildItems('sales_items', 'sales_orders');
+// 草稿上掃到的條碼編號（JSON 陣列）；要在 rebuildItems 之後加，新安裝時才不會被重建掉
+addColumns('sales_items', { serials: 'TEXT' });
+addColumns('purchase_items', { serials: 'TEXT' });
+addColumns('transfer_items', { serials: 'TEXT' });
 
 for (const t of ['purchase_orders', 'sales_orders']) {
   const fresh = !columnsOf(t).includes('payment_method');

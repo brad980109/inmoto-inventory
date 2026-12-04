@@ -74,6 +74,20 @@
         </div>
       </div>
 
+      <div v-if="unitRows.length" class="card" style="margin-top: 16px">
+        <div class="section-title" style="margin-top: 0">編號庫存 <span class="muted" style="font-weight: 400; font-size: 13px">（00000 是舊貨，舊條碼沒有編號；新進貨的每一個都有自己的編號，先賣舊的）</span></div>
+        <div v-for="r in unitRows" :key="r.id" class="unit-row">
+          <div class="unit-wh">{{ r.name }} <span class="muted">{{ r.count }}</span></div>
+          <div class="unit-chips">
+            <span v-if="r.old" class="unit-chip old" :class="{ first: r.firstOld }">00000（舊貨）×{{ r.old }}<b v-if="r.firstOld">先賣這個</b></span>
+            <el-tooltip v-for="g in r.groups" :key="g.from" placement="top">
+              <template #content><div v-for="t in g.tips" :key="t">{{ t }}</div></template>
+              <span class="unit-chip" :class="{ first: g.first }">{{ g.label }}<b v-if="g.first">先賣這個</b></span>
+            </el-tooltip>
+          </div>
+        </div>
+      </div>
+
       <div class="card" style="margin-top: 16px">
         <el-tabs v-model="tab" @tab-change="loadTab(1)">
           <el-tab-pane label="庫存異動" name="movements" />
@@ -171,12 +185,40 @@ async function load() {
   loading.value = true;
   try {
     await wh.load();
-    [p.value, changes.value] = await Promise.all([api.get(`/products/${props.id}`), api.get(`/products/${props.id}/changes`)]);
+    [p.value, changes.value, units.value] = await Promise.all([api.get(`/products/${props.id}`), api.get(`/products/${props.id}/changes`), api.get(`/products/${props.id}/units`)]);
     document.title = `${p.value.name} - 伊摩多進銷存`;
   } finally {
     loading.value = false;
   }
 }
+
+// 編號庫存：各倉的 00000 數量＋在庫編號（連號合併成「00005～00008」）
+const units = ref({ byWarehouse: {} });
+const fmtSerial = (n) => String(n).padStart(5, '0');
+const unitRows = computed(() => {
+  const by = units.value.byWarehouse || {};
+  const ids = Object.keys(by).map(Number).filter((id) => by[id].old || by[id].units.length);
+  if (!ids.some((id) => by[id].units.length)) return []; // 還沒有任何編號（全是舊貨）就不顯示
+  return ids.map((id) => {
+    const { old, units: list } = by[id];
+    const groups = [];
+    for (const u of list) {
+      const g = groups[groups.length - 1];
+      if (g && u.serial === g.to + 1) { g.to = u.serial; g.items.push(u); } else groups.push({ from: u.serial, to: u.serial, items: [u] });
+    }
+    return {
+      id, old, firstOld: old > 0,
+      name: wh.list.find((w) => w.id === id)?.name || `倉庫 #${id}`,
+      count: `共 ${old + list.length}`,
+      groups: groups.map((g, i) => ({
+        from: g.from,
+        label: g.from === g.to ? fmtSerial(g.from) : `${fmtSerial(g.from)}～${fmtSerial(g.to)}`,
+        first: !old && i === 0,
+        tips: [...new Set(g.items.map((u) => `${(u.in_date || '').slice(0, 10)} 入庫${u.in_ref ? '（' + u.in_ref + '）' : ''}`))],
+      })),
+    };
+  });
+});
 
 const tab = ref('movements');
 const hist = reactive({ rows: [], total: 0, page: 1, loading: false });
@@ -240,4 +282,13 @@ onReturn(() => { load(); loadTab(); }); // 從別頁切回來時更新庫存與�
 .prices .section-title { margin-top: 0; }
 @media (max-width: 1000px) { .prices { grid-template-columns: 1fr; } }
 .prices.no-cost { grid-template-columns: 1fr; }
+.unit-row { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.unit-row:first-of-type { border-top: 0; }
+.unit-wh { width: 110px; flex-shrink: 0; font-weight: 600; padding-top: 3px; }
+.unit-wh .muted { font-weight: 400; font-size: 12px; margin-left: 4px; }
+.unit-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.unit-chip { font-family: ui-monospace, Consolas, monospace; font-size: 13px; padding: 3px 9px; border-radius: 6px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.unit-chip.old { font-family: inherit; color: var(--ink-2, #555); }
+.unit-chip.first { background: #E8F5E9; box-shadow: inset 0 0 0 1px #A5D6A7; }
+.unit-chip b { margin-left: 6px; font-size: 11px; color: #2E7D32; font-family: system-ui, sans-serif; }
 </style>

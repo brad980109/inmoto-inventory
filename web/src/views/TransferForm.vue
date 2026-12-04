@@ -59,8 +59,12 @@
         </el-table-column>
         <el-table-column label="商品" min-width="220">
           <template #default="{ row }">
-            <ProductPicker v-if="editable" v-model="row.product_id" :initial="row.product" @pick="(p) => (row.product = p)" />
+            <ProductPicker v-if="editable" v-model="row.product_id" :initial="row.product" @pick="(p) => { row.product = p; row.serials = []; }" />
             <span v-else>{{ row.product?.name }}</span>
+            <div v-if="row.serials?.length" class="serial-chips">
+              <span class="muted">編號</span>
+              <el-tag v-for="n in row.serials" :key="n" size="small" :closable="editable" @close="removeSerial(row, n)">{{ fmtSerial(n) }}</el-tag>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="內部料號" width="120"><template #default="{ row }">{{ row.product?.internal_sku }}</template></el-table-column>
@@ -97,7 +101,7 @@ import { printDoc } from '../utils/print';
 import { num, STATUS, today } from '../utils/format';
 import Thumb from '../components/Thumb.vue';
 import ProductPicker from '../components/ProductPicker.vue';
-import { useScan, addScannedItem, scanRowClass } from '../utils/scanner';
+import { useScan, addScannedItem, scanRowClass, fmtSerial, removeSerial } from '../utils/scanner';
 import { useWarehouses } from '../stores/warehouses';
 
 const props = defineProps({ id: { type: String, required: true } });
@@ -116,7 +120,8 @@ const fromName = computed(() => nameOf(form.from_warehouse_id));
 const addRow = () => items.value.push({ product_id: null, product: null, qty: 1 });
 useScan((p) => {
   if (!editable.value) return false;
-  addScannedItem(items, p, () => ({ product_id: null, product: null, qty: 1 }), (row, prod) => { row.product = prod; });
+  addScannedItem(items, p, () => ({ product_id: null, product: null, qty: 1 }), (row, prod) => { row.product = prod; },
+    form.from_warehouse_id ? { warehouseId: form.from_warehouse_id, whName: fromName.value } : null);
   return true;
 });
 
@@ -152,7 +157,7 @@ async function load() {
     const o = await api.get(`/transfers/${props.id}`);
     Object.assign(form, o);
     items.value = o.items.map((it) => ({
-      product_id: it.product_id, qty: it.qty,
+      product_id: it.product_id, qty: it.qty, serials: it.serials || [],
       product: { id: it.product_id, internal_sku: it.internal_sku, supplier_sku: it.supplier_sku, name: it.name, unit: it.unit, image_path: it.image_path, stock: it.stock, stocks: it.stocks },
     }));
   } finally {
