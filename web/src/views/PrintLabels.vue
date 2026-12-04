@@ -146,19 +146,20 @@ onMounted(async () => {
     await wh.load();
     const q = route.query;
     if (q.purchase) {
-      // 進貨單：列出這張單確認入庫時產生的編號，預設全選（已賣出的不勾）
+      // 進貨單：張數預設＝單據上的數量。有編號的全勾；沒有編號的部分（例如功能上線前確認的舊單）用 00000 補足
       const [o, u] = await Promise.all([api.get(`/purchases/${q.purchase}`), api.get(`/purchases/${q.purchase}/units`)]);
       source.value = `進貨單 ${o.order_no}（${o.party_name || ''}）`;
       if (u.status !== 'confirmed') notice.value = '這張進貨單還沒確認入庫，確認後才會產生編號。';
-      const ids = [...new Set((o.items || []).filter((it) => it.qty > 0).map((it) => it.product_id))];
-      const prods = await Promise.all(ids.map(loadProduct));
+      const qtyBy = new Map();
+      for (const it of o.items || []) if (it.qty > 0) qtyBy.set(it.product_id, (qtyBy.get(it.product_id) || 0) + Math.round(it.qty));
+      const prods = await Promise.all([...qtyBy.keys()].map(loadProduct));
       rows.value = prods.map((p) => {
         const mine = u.units.filter((x) => x.product_id === p.id);
         return {
           p,
           units: mine.map((x) => ({ serial: x.serial, note: x.warehouse_id ? '' : '已賣出' })),
-          picked: mine.filter((x) => x.warehouse_id).map((x) => x.serial),
-          oldQty: 0,
+          picked: mine.map((x) => x.serial),
+          oldQty: Math.max(0, qtyBy.get(p.id) - mine.length),
         };
       });
     } else if (q.product) {
