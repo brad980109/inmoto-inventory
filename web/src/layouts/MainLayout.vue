@@ -106,7 +106,7 @@
     <el-dialog v-model="pwd.show" title="修改密碼" width="420px">
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="舊密碼"><el-input v-model="pwd.oldPassword" type="password" show-password /></el-form-item>
-        <el-form-item label="新密碼"><el-input v-model="pwd.newPassword" type="password" show-password placeholder="至少 6 個字元" /></el-form-item>
+        <el-form-item label="新密碼"><el-input v-model="pwd.newPassword" type="password" show-password /></el-form-item>
         <el-form-item label="確認新密碼"><el-input v-model="pwd.confirm" type="password" show-password /></el-form-item>
       </el-form>
       <template #footer>

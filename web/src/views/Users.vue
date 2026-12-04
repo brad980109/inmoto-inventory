@@ -34,7 +34,7 @@
     <el-dialog v-model="create.show" title="新增帳號" width="420px">
       <el-form label-width="70px" @submit.prevent>
         <el-form-item label="帳號" required><el-input v-model="create.username" /></el-form-item>
-        <el-form-item label="密碼" required><el-input v-model="create.password" type="password" show-password placeholder="至少 6 個字元" /></el-form-item>
+        <el-form-item label="密碼" required><el-input v-model="create.password" type="password" show-password /></el-form-item>
         <el-form-item label="角色">
           <el-radio-group v-model="create.role">
             <el-radio value="user">user</el-radio>
@@ -82,8 +82,8 @@ async function update(row) {
 }
 
 async function resetPassword(row) {
-  const { value } = await ElMessageBox.prompt(`輸入「${row.username}」的新密碼（至少 6 個字元）`, '重設密碼', {
-    inputType: 'password', inputValidator: (v) => (v?.length >= 6 || '密碼至少 6 個字元'),
+  const { value } = await ElMessageBox.prompt(`輸入「${row.username}」的新密碼`, '重設密碼', {
+    inputType: 'password', inputValidator: (v) => (!!v || '請輸入密碼'),
   });
   await api.post(`/users/${row.id}/reset-password`, { password: value });
   ElMessage.success('密碼已重設');

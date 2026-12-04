@@ -16,7 +16,7 @@ r.post('/', (req, res) => {
   const password = String(req.body.password ?? '');
   const role = req.body.role === 'admin' ? 'admin' : 'user';
   if (!username) throw bad('請輸入帳號');
-  if (password.length < 6) throw bad('密碼至少 6 個字元');
+  if (!password) throw bad('請輸入密碼');
   if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) throw bad('帳號已存在');
   if (username.includes('#')) throw bad('帳號不能包含 # 符號');
   const { lastInsertRowid } = db.prepare('INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)')
@@ -62,7 +62,7 @@ r.post('/:id/reset-password', (req, res) => {
   const user = db.prepare('SELECT username FROM users WHERE id = ?').get(id);
   if (!user) throw notFound('找不到帳號');
   const password = String(req.body.password ?? '');
-  if (password.length < 6) throw bad('密碼至少 6 個字元');
+  if (!password) throw bad('請輸入密碼');
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(password, 10), id);
   audit(req, '重設密碼', user.username);
   res.json({ ok: true });

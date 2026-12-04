@@ -29,7 +29,7 @@ r.post('/change-password', authRequired, (req, res) => {
   const { oldPassword, newPassword } = req.body;
   const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
   if (!bcrypt.compareSync(String(oldPassword ?? ''), row.password_hash)) throw bad('舊密碼錯誤');
-  if (!newPassword || String(newPassword).length < 6) throw bad('新密碼至少 6 個字元');
+  if (!String(newPassword ?? '')) throw bad('請輸入新密碼');
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(String(newPassword), 10), req.user.id);
   audit(req, '修改自己的密碼');
   res.json({ ok: true });
