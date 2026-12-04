@@ -129,6 +129,14 @@ a:hover { color: var(--brand); text-decoration: underline; }
 .el-table th.el-table__cell .cell { color: var(--ink-3); }
 .el-table .el-table__cell { padding: 9px 0; }
 .el-table--border .el-table__cell { border-right: 0 !important; }
+/* 表頭欄位之間的分隔線：標出可以拖曳調整欄寬的位置（滑過表頭時變深） */
+.el-table--border th.el-table__cell:not(.el-table-fixed-column--left):not(.el-table-fixed-column--right) { position: relative; }
+.el-table--border th.el-table__cell:not(:last-child)::after {
+  content: ''; position: absolute; right: 0; top: 22%; height: 56%; width: 1px;
+  background: #BDBDBD; pointer-events: none;
+}
+.el-table--border .el-table__header-wrapper:hover th.el-table__cell:not(:last-child)::after { background: #8C8C8C; }
+.el-table--border th.el-table__cell.gutter::after { display: none; }
 .el-table--border .el-table__inner-wrapper::after,
 .el-table--border::after,
 .el-table--border::before,
