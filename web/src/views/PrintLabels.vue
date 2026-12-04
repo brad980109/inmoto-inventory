@@ -5,23 +5,23 @@
       <div class="bar-head">
         <h2>列印條碼標籤 <small>50 × 30 mm</small></h2>
         <div class="actions">
-          <span class="lbl">列印方向</span>
-          <el-radio-group v-model="rot" size="small">
-            <el-radio-button value="0">不轉</el-radio-button>
-            <el-radio-button value="90">轉 90°</el-radio-button>
-            <el-radio-button value="270">轉 270°</el-radio-button>
-          </el-radio-group>
           <span class="lbl">標籤日期</span>
           <el-date-picker v-model="date" value-format="YYYY-MM-DD" :clearable="false" style="width: 150px" />
           <el-button type="primary" icon="Printer" :disabled="!total" @click="doPrint">列印 {{ total }} 張</el-button>
         </div>
       </div>
-      <div class="adjust">
-        <span class="lbl">印出來大小或位置不對時微調：</span>
+      <el-button v-if="!showAdj" link type="info" size="small" class="adj-link" @click="showAdj = true">印出來方向或大小不對？</el-button>
+      <div v-else class="adjust">
+        <span class="lbl">列印方向</span>
+        <el-radio-group v-model="rot" size="small">
+          <el-radio-button value="0">不轉</el-radio-button>
+          <el-radio-button value="90">轉 90°</el-radio-button>
+          <el-radio-button value="270">轉 270°</el-radio-button>
+        </el-radio-group>
         <span class="lbl">縮放</span><el-input-number v-model="adj.scale" :min="50" :max="150" :step="1" size="small" style="width: 100px" /><span class="lbl">%</span>
         <span class="lbl">往右</span><el-input-number v-model="adj.dx" :min="-10" :max="10" :step="0.5" :precision="1" size="small" style="width: 100px" /><span class="lbl">mm</span>
         <span class="lbl">往下</span><el-input-number v-model="adj.dy" :min="-10" :max="10" :step="0.5" :precision="1" size="small" style="width: 100px" /><span class="lbl">mm</span>
-        <el-button size="small" link type="primary" @click="Object.assign(adj, { scale: 100, dx: 0, dy: 0 })">還原</el-button>
+        <el-button size="small" link type="primary" @click="rot = '0'; Object.assign(adj, { scale: 100, dx: 0, dy: 0 })">全部還原</el-button>
       </div>
       <div v-if="source" class="src">來源：{{ source }}</div>
       <el-alert v-if="notice" :title="notice" type="warning" :closable="false" show-icon style="margin-bottom: 8px" />
@@ -50,8 +50,8 @@
       </el-table>
       <div class="tip">
         新進貨的商品每一個都有自己的編號，條碼內容是「料號.編號」，掃了就知道賣的是哪一個。舊貨（00000）的條碼不帶編號。<br />
-        <b>第一次使用：</b>TSC 印表機的「列印喜好設定」紙張設 50 × 30 mm。列印視窗的「邊界」選「無」、縮放 100%、取消勾選「頁首及頁尾」。<br />
-        <b>印出來太大、被切掉：</b>通常是「列印方向」和印表機設定不合。先試「不轉」；印出來是直的，就到 TSC「列印喜好設定」把方向改成「橫向」再印。都不行再用上面的「縮放」微調。
+        <b>每台電腦第一次列印前（設一次就好）：</b>Windows「印表機與掃描器」→ TSC TTP-343 →「列印喜好設定」→ 新增紙張 50 × 30 mm、方向直向，設為預設。
+        列印視窗確認紙張大小是 50x30、邊界「無」、縮放「預設值」。之後直接按「列印」就好。
       </div>
     </div>
 
@@ -90,15 +90,16 @@ const loading = ref(true);
 
 // 列印方向：標籤機的紙是直著進紙的話，印出來會是直的，要把內容轉 90° 才會橫著印在標籤上
 // 選擇會記在這台電腦，下次不用再選
-const rot = ref(localStorage.getItem('label_rot') || '90');
+const rot = ref(localStorage.getItem('label_rot2') || '0');
 const pageStyle = document.createElement('style');
 document.head.appendChild(pageStyle);
 // 微調（縮放、偏移），一樣記在這台電腦
-const adj = reactive({ scale: 100, dx: 0, dy: 0, ...JSON.parse(localStorage.getItem('label_adj') || '{}') });
+const adj = reactive({ scale: 100, dx: 0, dy: 0, ...JSON.parse(localStorage.getItem('label_adj2') || '{}') });
+const showAdj = ref(rot.value !== '0' || adj.scale !== 100 || adj.dx !== 0 || adj.dy !== 0); // 有調過才展開
 const adjStyle = computed(() => ({ '--s': adj.scale / 100, '--dx': `${adj.dx}mm`, '--dy': `${adj.dy}mm` }));
 watchEffect(() => {
-  localStorage.setItem('label_adj', JSON.stringify(adj));
-  localStorage.setItem('label_rot', rot.value);
+  localStorage.setItem('label_adj2', JSON.stringify(adj));
+  localStorage.setItem('label_rot2', rot.value);
   const size = rot.value === '0' ? '50mm 30mm' : '30mm 50mm';
   pageStyle.textContent = `@media print { @page { size: ${size}; margin: 0 !important; } }`;
 });
@@ -197,6 +198,7 @@ function doPrint() { window.print(); }
 .bar-head small { color: #888; font-weight: normal; font-size: 13px; margin-left: 6px; }
 .actions { display: flex; align-items: center; gap: 8px; }
 .lbl { color: #666; font-size: 13px; }
+.adj-link { margin-bottom: 8px; }
 .adjust { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .src { color: #666; font-size: 13px; margin-bottom: 8px; }
 .tip { margin-top: 10px; font-size: 12px; color: #8a6d3b; background: #FFF8E6; border-radius: 8px; padding: 8px 10px; }
